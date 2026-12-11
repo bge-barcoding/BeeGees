@@ -1444,19 +1444,38 @@ rule MitoGeneExtractor_merge:
         echo "===== Job Info =====" >> {log.out}
         echo "Started: $(date)" >> {log.out}
         echo "Node: $(hostname)" >> {log.out}
-        echo "Memory allocated: $(({resources.mem_mb} / 1024))GB" >> {log.out}
+        # Memory actually granted by SLURM - the limit the OOM killer enforces. Snakemake's
+        # mem_mb is reported alongside; the two should match, so a mismatch means MGE is not
+        # running in the allocation Snakemake asked for.
+        if [ -n "${{SLURM_MEM_PER_NODE:-}}" ] && [ "$SLURM_MEM_PER_NODE" -gt 0 ]; then
+            ALLOC_MEM="$(numfmt --from-unit=Mi --to=iec --format=%.1f "$SLURM_MEM_PER_NODE") (SLURM job ${{SLURM_JOB_ID:-unknown}}: --mem=${{SLURM_MEM_PER_NODE}}M)"
+        elif [ -n "${{SLURM_MEM_PER_NODE:-}}" ]; then
+            ALLOC_MEM="all memory on node (SLURM job ${{SLURM_JOB_ID:-unknown}}: --mem=0)"
+        elif [ -n "${{SLURM_MEM_PER_CPU:-}}" ]; then
+            ALLOC_MEM="$(numfmt --from-unit=Mi --to=iec --format=%.1f "$(( SLURM_MEM_PER_CPU * ${{SLURM_CPUS_ON_NODE:-1}} ))") (SLURM job ${{SLURM_JOB_ID:-unknown}}: --mem-per-cpu=${{SLURM_MEM_PER_CPU}}M x ${{SLURM_CPUS_ON_NODE:-1}} CPUs)"
+        else
+            ALLOC_MEM="no SLURM allocation (not running under SLURM)"
+        fi
+        echo "Memory allocated: $ALLOC_MEM" >> {log.out}
+        echo "Memory requested (Snakemake mem_mb): $(numfmt --from-unit=Mi --to=iec --format=%.1f {resources.mem_mb}) ({resources.mem_mb}M)" >> {log.out}
         echo "Mode: merge" >> {log.out}
         echo "Sample: {wildcards.sample}" >> {log.out}
         
         # File size analysis
         FILE_SIZE_BYTES=$(stat -c%s "{input.DNA}")
         FILE_SIZE_H=$(numfmt --to=iec "$FILE_SIZE_BYTES")
-        NUM_SEQUENCES=$(grep -c "^@" "{input.DNA}" || echo "0")
+        # Count FASTQ records (4 lines each). Lines starting with "@" are NOT counted:
+        # "@" is also Phred+33 Q31, so quality lines can begin with it and inflate the total.
+        NUM_LINES=$(wc -l < "{input.DNA}")
+        NUM_SEQUENCES=$(( NUM_LINES / 4 ))
         
         echo "===== Input Files =====" >> {log.out}
         echo "Input file: {input.DNA}" >> {log.out}
         echo "File size: ${{FILE_SIZE_H}} ($FILE_SIZE_BYTES bytes)" >> {log.out}
-        echo "Number of sequences: $NUM_SEQUENCES" >> {log.out}        
+        echo "Number of sequences: $NUM_SEQUENCES" >> {log.out}
+        if [ $(( NUM_LINES % 4 )) -ne 0 ]; then
+            echo "WARNING: input has $NUM_LINES lines, not a multiple of 4 (truncated or multi-line FASTQ?), so the sequence count is approximate" >> {log.out}
+        fi
         echo "Input AA file: {input.AA}" >> {log.out}
             
         # Run MitoGeneExtractor
@@ -1484,9 +1503,9 @@ rule MitoGeneExtractor_merge:
             # Enhanced failure analysis
             if [ $EXIT_CODE -eq 137 ]; then
                 echo "ERROR: Process killed (likely out of memory)" >> {log.out}
-                echo "  Current allocation: $(({resources.mem_mb} / 1024))GB" >> {log.out}
+                echo "  Current allocation: $ALLOC_MEM" >> {log.out}
                 echo "  File size: ${{FILE_SIZE_H}}" >> {log.out}
-                echo "  Sequences processed: $NUM_SEQUENCES" >> {log.out}
+                echo "  Input sequences: $NUM_SEQUENCES" >> {log.out}
             elif [ $EXIT_CODE -eq 124 ]; then
                 echo "ERROR: Process timed out" >> {log.out}
             elif [ $EXIT_CODE -eq 1 ]; then
@@ -1590,19 +1609,38 @@ rule MitoGeneExtractor_concat:
         echo "===== Job Info =====" >> {log.out}
         echo "Started: $(date)" >> {log.out}
         echo "Node: $(hostname)" >> {log.out}
-        echo "Memory allocated: $(({resources.mem_mb} / 1024))GB" >> {log.out}
+        # Memory actually granted by SLURM - the limit the OOM killer enforces. Snakemake's
+        # mem_mb is reported alongside; the two should match, so a mismatch means MGE is not
+        # running in the allocation Snakemake asked for.
+        if [ -n "${{SLURM_MEM_PER_NODE:-}}" ] && [ "$SLURM_MEM_PER_NODE" -gt 0 ]; then
+            ALLOC_MEM="$(numfmt --from-unit=Mi --to=iec --format=%.1f "$SLURM_MEM_PER_NODE") (SLURM job ${{SLURM_JOB_ID:-unknown}}: --mem=${{SLURM_MEM_PER_NODE}}M)"
+        elif [ -n "${{SLURM_MEM_PER_NODE:-}}" ]; then
+            ALLOC_MEM="all memory on node (SLURM job ${{SLURM_JOB_ID:-unknown}}: --mem=0)"
+        elif [ -n "${{SLURM_MEM_PER_CPU:-}}" ]; then
+            ALLOC_MEM="$(numfmt --from-unit=Mi --to=iec --format=%.1f "$(( SLURM_MEM_PER_CPU * ${{SLURM_CPUS_ON_NODE:-1}} ))") (SLURM job ${{SLURM_JOB_ID:-unknown}}: --mem-per-cpu=${{SLURM_MEM_PER_CPU}}M x ${{SLURM_CPUS_ON_NODE:-1}} CPUs)"
+        else
+            ALLOC_MEM="no SLURM allocation (not running under SLURM)"
+        fi
+        echo "Memory allocated: $ALLOC_MEM" >> {log.out}
+        echo "Memory requested (Snakemake mem_mb): $(numfmt --from-unit=Mi --to=iec --format=%.1f {resources.mem_mb}) ({resources.mem_mb}M)" >> {log.out}
         echo "Mode: concat" >> {log.out}
         echo "Sample: {wildcards.sample}" >> {log.out}
         
         # File size analysis
         FILE_SIZE_BYTES=$(stat -c%s "{input.DNA}")
         FILE_SIZE_H=$(numfmt --to=iec "$FILE_SIZE_BYTES")
-        NUM_SEQUENCES=$(grep -c "^@" "{input.DNA}" || echo "0")
+        # Count FASTQ records (4 lines each). Lines starting with "@" are NOT counted:
+        # "@" is also Phred+33 Q31, so quality lines can begin with it and inflate the total.
+        NUM_LINES=$(wc -l < "{input.DNA}")
+        NUM_SEQUENCES=$(( NUM_LINES / 4 ))
         
         echo "===== Input Files =====" >> {log.out}
         echo "Input file: {input.DNA}" >> {log.out}
         echo "File size: ${{FILE_SIZE_H}} ($FILE_SIZE_BYTES bytes)" >> {log.out}
-        echo "Number of sequences: $NUM_SEQUENCES" >> {log.out}        
+        echo "Number of sequences: $NUM_SEQUENCES" >> {log.out}
+        if [ $(( NUM_LINES % 4 )) -ne 0 ]; then
+            echo "WARNING: input has $NUM_LINES lines, not a multiple of 4 (truncated or multi-line FASTQ?), so the sequence count is approximate" >> {log.out}
+        fi
         echo "Input AA file: {input.AA}" >> {log.out}
             
         # Run MitoGeneExtractor
@@ -1630,9 +1668,9 @@ rule MitoGeneExtractor_concat:
             # Enhanced failure analysis
             if [ $EXIT_CODE -eq 137 ]; then
                 echo "ERROR: Process killed (likely out of memory)" >> {log.out}
-                echo "  Current allocation: $(({resources.mem_mb} / 1024))GB" >> {log.out}
+                echo "  Current allocation: $ALLOC_MEM" >> {log.out}
                 echo "  File size: ${{FILE_SIZE_H}}" >> {log.out}
-                echo "  Sequences processed: $NUM_SEQUENCES" >> {log.out}
+                echo "  Input sequences: $NUM_SEQUENCES" >> {log.out}
             elif [ $EXIT_CODE -eq 124 ]; then
                 echo "ERROR: Process timed out" >> {log.out}
             elif [ $EXIT_CODE -eq 1 ]; then
@@ -1734,19 +1772,38 @@ rule MitoGeneExtractor_se:
         echo "===== Job Info =====" >> {log.out}
         echo "Started: $(date)" >> {log.out}
         echo "Node: $(hostname)" >> {log.out}
-        echo "Memory allocated: $(({resources.mem_mb} / 1024))GB" >> {log.out}
+        # Memory actually granted by SLURM - the limit the OOM killer enforces. Snakemake's
+        # mem_mb is reported alongside; the two should match, so a mismatch means MGE is not
+        # running in the allocation Snakemake asked for.
+        if [ -n "${{SLURM_MEM_PER_NODE:-}}" ] && [ "$SLURM_MEM_PER_NODE" -gt 0 ]; then
+            ALLOC_MEM="$(numfmt --from-unit=Mi --to=iec --format=%.1f "$SLURM_MEM_PER_NODE") (SLURM job ${{SLURM_JOB_ID:-unknown}}: --mem=${{SLURM_MEM_PER_NODE}}M)"
+        elif [ -n "${{SLURM_MEM_PER_NODE:-}}" ]; then
+            ALLOC_MEM="all memory on node (SLURM job ${{SLURM_JOB_ID:-unknown}}: --mem=0)"
+        elif [ -n "${{SLURM_MEM_PER_CPU:-}}" ]; then
+            ALLOC_MEM="$(numfmt --from-unit=Mi --to=iec --format=%.1f "$(( SLURM_MEM_PER_CPU * ${{SLURM_CPUS_ON_NODE:-1}} ))") (SLURM job ${{SLURM_JOB_ID:-unknown}}: --mem-per-cpu=${{SLURM_MEM_PER_CPU}}M x ${{SLURM_CPUS_ON_NODE:-1}} CPUs)"
+        else
+            ALLOC_MEM="no SLURM allocation (not running under SLURM)"
+        fi
+        echo "Memory allocated: $ALLOC_MEM" >> {log.out}
+        echo "Memory requested (Snakemake mem_mb): $(numfmt --from-unit=Mi --to=iec --format=%.1f {resources.mem_mb}) ({resources.mem_mb}M)" >> {log.out}
         echo "Threads: {threads}" >> {log.out}
         echo "Mode: se" >> {log.out}
         echo "Sample: {wildcards.sample}" >> {log.out}
 
         FILE_SIZE_BYTES=$(stat -c%s "{input.DNA}")
         FILE_SIZE_H=$(numfmt --to=iec "$FILE_SIZE_BYTES")
-        NUM_SEQUENCES=$(grep -c "^@" "{input.DNA}" || echo "0")
+        # Count FASTQ records (4 lines each). Lines starting with "@" are NOT counted:
+        # "@" is also Phred+33 Q31, so quality lines can begin with it and inflate the total.
+        NUM_LINES=$(wc -l < "{input.DNA}")
+        NUM_SEQUENCES=$(( NUM_LINES / 4 ))
 
         echo "===== Input Files =====" >> {log.out}
         echo "Input file: {input.DNA}" >> {log.out}
         echo "File size: ${{FILE_SIZE_H}} ($FILE_SIZE_BYTES bytes)" >> {log.out}
         echo "Number of sequences: $NUM_SEQUENCES" >> {log.out}
+        if [ $(( NUM_LINES % 4 )) -ne 0 ]; then
+            echo "WARNING: input has $NUM_LINES lines, not a multiple of 4 (truncated or multi-line FASTQ?), so the sequence count is approximate" >> {log.out}
+        fi
         echo "Input AA file: {input.AA}" >> {log.out}
 
         echo "===== Starting MitoGeneExtractor =====" >> {log.out}

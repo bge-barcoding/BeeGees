@@ -12,6 +12,19 @@
   scaled memory.
 - Retry counts change as a result. Every rule now gets `restart-times` retries
   (3 by default), where before it got 4 (MitoGeneExtractor), 3 or 2.
+- The MitoGeneExtractor `.out` files (merge, concat and se) now report the
+  memory SLURM actually allocated, read from `SLURM_MEM_PER_NODE` (or
+  `SLURM_MEM_PER_CPU` x `SLURM_CPUS_ON_NODE`), together with the job ID. This
+  is the limit the OOM killer enforces. Snakemake's requested `mem_mb` is
+  printed on its own line, so the two can be compared. Previously the `.out`
+  printed only `mem_mb`, which could differ from the real allocation. The
+  out-of-memory failure message uses the SLURM value too.
+- "Number of sequences" in the MGE `.out` is now the number of FASTQ records
+  (line count / 4). It was `grep -c "^@"`, which also counted quality lines
+  that start with "@" (Phred+33 Q31), inflating the count: for example
+  82,957,215 for a concat-mode file downsampled with a 60,000,000-read target
+  (max_reads: 30000000, doubled for R1+R2). A warning is
+  written if the line count is not a multiple of 4.
 
 ## v3.0.7 (2026-10-06)
 - `structural_validation.py` now builds the barcode from every significant, 
