@@ -19,12 +19,22 @@
   printed on its own line, so the two can be compared. Previously the `.out`
   printed only `mem_mb`, which could differ from the real allocation. The
   out-of-memory failure message uses the SLURM value too.
-- "Number of sequences" in the MGE `.out` is now the number of FASTQ records
-  (line count / 4). It was `grep -c "^@"`, which also counted quality lines
-  that start with "@" (Phred+33 Q31), inflating the count: for example
-  82,957,215 for a concat-mode file downsampled with a 60,000,000-read target
-  (max_reads: 30000000, doubled for R1+R2). A warning is
-  written if the line count is not a multiple of 4.
+- The MGE `.out` line "Number of sequences" is renamed "Reads in input file
+  (FASTQ records)" and is now the line count / 4. It was `grep -c "^@"`,
+  which also counted quality lines that start with "@" (Phred+33 Q31),
+  inflating the count: for example 82,957,215 for a concat-mode file
+  downsampled with a 60,000,000-read target (max_reads: 30000000, doubled for
+  R1+R2). A warning is written if the line count is not a multiple of 4. The
+  new name keeps it distinct from MGE's own "Number of input sequences" line,
+  which `compile_barcoding_stats.py` reads for `n_reads_in`; that metric is
+  unchanged.
+- SE (single-end) mode no longer requires
+  `resources/overrep_fasta/overrep.fasta`. That file was never in the
+  repository and no command used it, but it was listed as an input of
+  `fastp_se`, and a startup check exited if it was missing. As a result, any
+  all-SE run from a clean install stopped immediately. Both the input entry
+  and the check are removed, and `tests/test_snakefile_dryrun.py` gains an SE
+  dry-run test.
 
 ## v3.0.7 (2026-10-06)
 - `structural_validation.py` now builds the barcode from every significant, 

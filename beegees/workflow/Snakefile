@@ -382,13 +382,6 @@ if any(has_r2) and not all(has_r2):
 
 run_mode = "PE" if all(has_r2) else "SE"
 
-if run_mode == "SE":
-    overrep_fasta_path = os.path.join(workflow.basedir, "..", "resources/overrep_fasta/overrep.fasta")
-    if not os.path.exists(overrep_fasta_path):
-        sys.stderr.write(f"WARNING: SE adapter fasta not found: {overrep_fasta_path}\n")
-        sys.exit(1)
-
-
 
 # ===== DIRECTORY STRUCTURE SETUP =====
 # Create main output directory
@@ -1236,8 +1229,7 @@ rule fastp_summary_concat:
 # ===== PREPROCESSING RULES - SE (ULTIMA) MODE =====
 rule fastp_se:
     input:
-        R1=lambda wildcards: samples[wildcards.sample]["R1"],
-        overrep_fasta=os.path.join(workflow.basedir, "..", "resources/overrep_fasta/overrep.fasta")        # Deprecated. Left in case of future application
+        R1=lambda wildcards: samples[wildcards.sample]["R1"]
     output:
         trimmed=os.path.join(preprocessing_dir_se, "trimmed_data/{sample}/{sample}_se_trimmed.fastq"),
         report=os.path.join(preprocessing_dir_se, "trimmed_data/{sample}/{sample}_fastp_report.html"),
@@ -1472,9 +1464,9 @@ rule MitoGeneExtractor_merge:
         echo "===== Input Files =====" >> {log.out}
         echo "Input file: {input.DNA}" >> {log.out}
         echo "File size: ${{FILE_SIZE_H}} ($FILE_SIZE_BYTES bytes)" >> {log.out}
-        echo "Number of sequences: $NUM_SEQUENCES" >> {log.out}
+        echo "Reads in input file (FASTQ records): $NUM_SEQUENCES" >> {log.out}
         if [ $(( NUM_LINES % 4 )) -ne 0 ]; then
-            echo "WARNING: input has $NUM_LINES lines, not a multiple of 4 (truncated or multi-line FASTQ?), so the sequence count is approximate" >> {log.out}
+            echo "WARNING: input has $NUM_LINES lines, not a multiple of 4 (truncated or multi-line FASTQ?), so the read count is approximate" >> {log.out}
         fi
         echo "Input AA file: {input.AA}" >> {log.out}
             
@@ -1505,7 +1497,7 @@ rule MitoGeneExtractor_merge:
                 echo "ERROR: Process killed (likely out of memory)" >> {log.out}
                 echo "  Current allocation: $ALLOC_MEM" >> {log.out}
                 echo "  File size: ${{FILE_SIZE_H}}" >> {log.out}
-                echo "  Input sequences: $NUM_SEQUENCES" >> {log.out}
+                echo "  Reads in input file: $NUM_SEQUENCES" >> {log.out}
             elif [ $EXIT_CODE -eq 124 ]; then
                 echo "ERROR: Process timed out" >> {log.out}
             elif [ $EXIT_CODE -eq 1 ]; then
@@ -1637,9 +1629,9 @@ rule MitoGeneExtractor_concat:
         echo "===== Input Files =====" >> {log.out}
         echo "Input file: {input.DNA}" >> {log.out}
         echo "File size: ${{FILE_SIZE_H}} ($FILE_SIZE_BYTES bytes)" >> {log.out}
-        echo "Number of sequences: $NUM_SEQUENCES" >> {log.out}
+        echo "Reads in input file (FASTQ records): $NUM_SEQUENCES" >> {log.out}
         if [ $(( NUM_LINES % 4 )) -ne 0 ]; then
-            echo "WARNING: input has $NUM_LINES lines, not a multiple of 4 (truncated or multi-line FASTQ?), so the sequence count is approximate" >> {log.out}
+            echo "WARNING: input has $NUM_LINES lines, not a multiple of 4 (truncated or multi-line FASTQ?), so the read count is approximate" >> {log.out}
         fi
         echo "Input AA file: {input.AA}" >> {log.out}
             
@@ -1670,7 +1662,7 @@ rule MitoGeneExtractor_concat:
                 echo "ERROR: Process killed (likely out of memory)" >> {log.out}
                 echo "  Current allocation: $ALLOC_MEM" >> {log.out}
                 echo "  File size: ${{FILE_SIZE_H}}" >> {log.out}
-                echo "  Input sequences: $NUM_SEQUENCES" >> {log.out}
+                echo "  Reads in input file: $NUM_SEQUENCES" >> {log.out}
             elif [ $EXIT_CODE -eq 124 ]; then
                 echo "ERROR: Process timed out" >> {log.out}
             elif [ $EXIT_CODE -eq 1 ]; then
@@ -1800,9 +1792,9 @@ rule MitoGeneExtractor_se:
         echo "===== Input Files =====" >> {log.out}
         echo "Input file: {input.DNA}" >> {log.out}
         echo "File size: ${{FILE_SIZE_H}} ($FILE_SIZE_BYTES bytes)" >> {log.out}
-        echo "Number of sequences: $NUM_SEQUENCES" >> {log.out}
+        echo "Reads in input file (FASTQ records): $NUM_SEQUENCES" >> {log.out}
         if [ $(( NUM_LINES % 4 )) -ne 0 ]; then
-            echo "WARNING: input has $NUM_LINES lines, not a multiple of 4 (truncated or multi-line FASTQ?), so the sequence count is approximate" >> {log.out}
+            echo "WARNING: input has $NUM_LINES lines, not a multiple of 4 (truncated or multi-line FASTQ?), so the read count is approximate" >> {log.out}
         fi
         echo "Input AA file: {input.AA}" >> {log.out}
 

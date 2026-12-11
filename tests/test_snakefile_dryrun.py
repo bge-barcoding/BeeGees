@@ -201,3 +201,30 @@ class TestSnakefileDryrun:
             f"STDOUT:\n{result.stdout}\n"
             f"STDERR:\n{result.stderr}"
         )
+
+    def test_se_mode_dryrun(self, minimal_run):
+        """An all-SE samples file (no reverse column) should resolve the SE DAG.
+
+        Guards against SE mode depending on files that are not shipped with
+        the package (formerly resources/overrep_fasta/overrep.fasta).
+        """
+        tmp_path, config_file = minimal_run
+        r1 = tmp_path / "SAMPLE01_R1.fastq.gz"
+        (tmp_path / "samples.csv").write_text(f"ID,forward\nSAMPLE01,{r1}\n")
+        result = subprocess.run(
+            [
+                sys.executable, "-m", "snakemake",
+                "--snakefile", str(SNAKEFILE),
+                "--configfile", str(config_file),
+                "--dryrun",
+            ],
+            capture_output=True,
+            text=True,
+            cwd=str(tmp_path),
+        )
+        assert result.returncode == 0, (
+            f"Snakemake SE dryrun failed.\n"
+            f"STDOUT:\n{result.stdout}\n"
+            f"STDERR:\n{result.stderr}"
+        )
+        assert "fastp_se" in result.stdout + result.stderr, "SE preprocessing rule not scheduled"
