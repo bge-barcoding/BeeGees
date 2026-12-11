@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+- Removed every rule-level `retries:` directive from the Snakefile (70 rules).
+  The retry count now comes only from `restart-times` in the profile.
+  Under the SLURM profile, a rule's `retries:` overrode the `--retries 0` that
+  the executor gives the Snakemake running inside each job, so failed jobs were
+  retried inside their original allocation. Those in-job retries were nested,
+  e.g. 15 MitoGeneExtractor attempts in one job. The larger `mem_mb` from
+  `attempt` scaling never reached SLURM, so every attempt was OOM-killed at the
+  memory first requested. Each retry is now a new sbatch submission with the
+  scaled memory.
+- Retry counts change as a result. Every rule now gets `restart-times` retries
+  (3 by default), where before it got 4 (MitoGeneExtractor), 3 or 2.
+
 ## v3.0.7 (2026-10-06)
 - `structural_validation.py` now builds the barcode from every significant, 
   non-overlapping nhmmer envelope instead of only the lowest-E-value 

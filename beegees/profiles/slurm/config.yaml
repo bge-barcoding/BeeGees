@@ -25,7 +25,9 @@ seconds-between-status-checks: 60     # Nominal interval between squeue/sacct po
 max-status-checks-per-second: 0.0167  # Hard throttle on polling rate. NOTE: 0.01/s is one check per 100s. Set to 0.0167 if you want the 60 s to take effect.
 
 # --- Retries ---
-restart-times: 3                      # Retry a failed job up to 3 times. As in the local profile, retries re-request identical resources, so an OOM or
-                                      # timeout will just fail 3x unless the rule scales on `attempt` — e.g. resources:
-                                      #             mem_mb=lambda wc, attempt: 8000 * attempt,
-                                      #             runtime=lambda wc, attempt: 720 * attempt
+restart-times: 3                      # Retry a failed job up to 3 times (4 attempts in total). This is the ONLY place the retry count is set: the
+                                      # Snakefile deliberately has no rule-level `retries:` directives. A rule's `retries:` overrides the
+                                      # `--retries 0` that the SLURM executor gives the Snakemake running inside each job, so the job would retry
+                                      # inside its original allocation. Its larger `mem_mb` would never reach SLURM, which would OOM-kill
+                                      # every attempt. With retries set only here, each retry is a fresh sbatch submission, and rules that
+                                      # scale on `attempt` (mem_mb=lambda wc, attempt: base * attempt) really are given more memory.

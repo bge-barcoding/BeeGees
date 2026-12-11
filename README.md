@@ -317,8 +317,9 @@ verbose: Enable verbose logging (default: true)
 **Resource allocation**
 ```
 rules: Each main rule specifies requested threads and memory (Mb), with dynamic memory scaling on
-       retry (mem_mb * retry #). Remember to set PARTITION for the Gene Fetch, MitoGeneExtractor,
-       structural_validation and taxonomic_validation rules
+       retry (mem_mb * attempt #). The number of retries is set by `restart-times` in the profile.
+       Remember to set PARTITION for the Gene Fetch, MitoGeneExtractor, structural_validation and
+       taxonomic_validation rules
 ```
 
 

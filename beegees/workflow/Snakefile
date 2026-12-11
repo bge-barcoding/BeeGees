@@ -680,7 +680,6 @@ if run_gene_fetch:
         resources:
             mem_mb=lambda wildcards, attempt: rule_resources["gene_fetch"]["mem_mb"] * attempt,
             slurm_partition=rule_resources["gene_fetch"]["partition"]
-        retries: 3
         shell:
             """
             set -euo pipefail
@@ -741,7 +740,6 @@ rule fastp_pe_merge:
     threads: rule_resources["fastp_qc"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["fastp_qc"]["mem_mb"] * attempt
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -819,7 +817,6 @@ if downsampling_enabled:
             err=os.path.join(preprocessing_dir_merge, "logs/downsample/{sample}.err")
         resources:
             mem_mb=lambda wildcards, attempt: rule_resources["downsample"]["mem_mb"] * attempt
-        retries: 3
         shell:
             """
             set -euo pipefail
@@ -857,7 +854,6 @@ rule clean_headers_merge:
         err=temp(os.path.join(preprocessing_dir_merge, "logs/clean_headers/{sample}.err"))
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["clean_headers_merge"]["mem_mb"] * attempt
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -901,7 +897,6 @@ rule aggregate_clean_headers_logs_merge:
     threads: 1
     resources:
         mem_mb=3076
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -933,7 +928,6 @@ rule fastp_summary_merge:
     threads: 1
     resources:
         mem_mb=4096
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -973,7 +967,6 @@ rule fastp_pe_concat:
     threads: rule_resources["fastp_qc"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["fastp_qc"]["mem_mb"] * attempt
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -1049,7 +1042,6 @@ rule fastq_concat:
         out=os.path.join(preprocessing_dir_concat, "logs/concat/{sample}.out")
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["fastq_concat"]["mem_mb"] * attempt
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -1083,7 +1075,6 @@ rule aggregate_concat_logs:
     threads: 1
     resources:
         mem_mb=3076
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -1113,7 +1104,6 @@ rule quality_trim:
     threads: rule_resources["quality_trim"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["quality_trim"]["mem_mb"] * attempt
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -1156,7 +1146,6 @@ if downsampling_enabled:
             err=os.path.join(preprocessing_dir_concat, "logs/downsample/{sample}.err")
         resources:
             mem_mb=lambda wildcards, attempt: rule_resources["downsample"]["mem_mb"] * attempt
-        retries: 3
         shell:
             """
             set -euo pipefail
@@ -1195,7 +1184,6 @@ rule aggregate_trim_galore_logs:
     threads: 1
     resources:
         mem_mb=3076
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -1226,7 +1214,6 @@ rule fastp_summary_concat:
     threads: 1
     resources:
         mem_mb=4096
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -1264,7 +1251,6 @@ rule fastp_se:
     threads: rule_resources["fastp_qc"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["fastp_qc"]["mem_mb"] * attempt
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -1337,7 +1323,6 @@ if downsampling_enabled:
             err=os.path.join(preprocessing_dir_se, "logs/downsample/{sample}.err")
         resources:
             mem_mb=lambda wildcards, attempt: rule_resources["downsample"]["mem_mb"] * attempt
-        retries: 3
         shell:
             """
             set -euo pipefail
@@ -1381,7 +1366,6 @@ rule fastp_summary_se:
     threads: 1
     resources:
         mem_mb=4096
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -1424,7 +1408,6 @@ rule MitoGeneExtractor_merge:
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["MitoGeneExtractor"]["mem_mb"] * attempt,
         slurm_partition=rule_resources["MitoGeneExtractor"]["partition"]
-    retries: 4
     shell:
         """
         set -euo pipefail
@@ -1571,7 +1554,6 @@ rule MitoGeneExtractor_concat:
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["MitoGeneExtractor"]["mem_mb"] * attempt,
         slurm_partition=rule_resources["MitoGeneExtractor"]["partition"]
-    retries: 4
     shell:
         """
         set -euo pipefail
@@ -1718,7 +1700,6 @@ rule MitoGeneExtractor_se:
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["MitoGeneExtractor"]["mem_mb"] * attempt,
         slurm_partition=rule_resources["MitoGeneExtractor"]["partition"]
-    retries: 4
     shell:
         """
         set -euo pipefail
@@ -1833,7 +1814,6 @@ rule rename_and_combine_cons_merge:
     threads: rule_resources["rename_and_combine_cons"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["rename_and_combine_cons"]["mem_mb"] * attempt
-    retries: 3
     shell:
         """ 
         set -euo pipefail
@@ -1876,7 +1856,6 @@ rule rename_and_combine_cons_concat:
     threads: rule_resources["rename_and_combine_cons"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["rename_and_combine_cons"]["mem_mb"] * attempt
-    retries: 3
     shell:
         """ 
         set -euo pipefail
@@ -1918,7 +1897,6 @@ rule rename_and_combine_cons_se:
     threads: rule_resources["rename_and_combine_cons"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["rename_and_combine_cons"]["mem_mb"] * attempt
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -1953,7 +1931,6 @@ rule create_alignment_log_merge:
     threads: 1
     resources:
         mem_mb=4096
-    retries: 3
     shell:
         "find {params.alignment_dir} -name '*_align_*.fas' -type f 2>/dev/null | sort > {output.alignment_log} || touch {output.alignment_log}"
 
@@ -1967,7 +1944,6 @@ rule create_alignment_log_concat:
     threads: 1
     resources:
         mem_mb=4096
-    retries: 3
     shell:
         "find {params.alignment_dir} -name '*_align_*.fas' -type f 2>/dev/null | sort > {output.alignment_log} || touch {output.alignment_log}"
 
@@ -1981,7 +1957,6 @@ rule create_alignment_log_se:
     threads: 1
     resources:
         mem_mb=4096
-    retries: 3
     shell:
         "find {params.alignment_dir} -name '*_align_*.fas' -type f 2>/dev/null | sort > {output.alignment_log} || touch {output.alignment_log}"
 
@@ -2000,7 +1975,6 @@ rule remove_exonerate_intermediates:
     threads: 1
     resources:
         mem_mb=2048
-    retries: 2
     run:     
         # Clean each mode directory and write separate completion files
         for mode_dir, mode_name, completion_file in [
@@ -2053,7 +2027,6 @@ rule remove_exonerate_intermediates_se:
     threads: 1
     resources:
         mem_mb=2048
-    retries: 2
     run:
         with open(output.se_completion, 'w') as log:
             log.write(f"Starting exonerate intermediate file cleanup for se mode: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
@@ -2092,7 +2065,6 @@ rule gzip_merged_clean:
         os.path.join(barcode_recovery_dir_merge, "logs/gzip_merged_clean.log")
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["gzip_merged_clean"]["mem_mb"] * attempt
-    retries: 2
     run:
         compressed = 0
         skipped = 0
@@ -2168,7 +2140,6 @@ rule bwa_index_human_ref:
     threads: 1   # bwa index is single-threaded
     resources:
         mem_mb=8192
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -2197,7 +2168,6 @@ rule human_mitogenome_filter_merge:
     threads: rule_resources["human_mitogenome_filter"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["human_mitogenome_filter"]["mem_mb"] * attempt
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -2234,7 +2204,6 @@ rule at_content_filter_merge:
     threads: rule_resources["at_content_filter"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["at_content_filter"]["mem_mb"] * attempt
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -2269,7 +2238,6 @@ rule statistical_outlier_filter_merge:
     threads: rule_resources["statistical_outlier_filter"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["statistical_outlier_filter"]["mem_mb"] * attempt
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -2306,7 +2274,6 @@ if use_reference_filtering:
         threads: rule_resources["reference_filter"]["threads"]
         resources:
             mem_mb=lambda wildcards, attempt: rule_resources["reference_filter"]["mem_mb"] * attempt
-        retries: 2
         shell:
             """
             set -euo pipefail
@@ -2340,7 +2307,6 @@ if use_reference_filtering:
         threads: rule_resources["consensus_generation"]["threads"]
         resources:
             mem_mb=lambda wildcards, attempt: rule_resources["consensus_generation"]["mem_mb"] * attempt
-        retries: 2
         shell:
             """
             set -euo pipefail
@@ -2374,7 +2340,6 @@ if use_reference_filtering:
         threads: 2
         resources:
             mem_mb=3076
-        retries: 2
         shell:
             """
             set -euo pipefail
@@ -2410,7 +2375,6 @@ else:
         threads: rule_resources["consensus_generation"]["threads"]
         resources:
             mem_mb=lambda wildcards, attempt: rule_resources["consensus_generation"]["mem_mb"] * attempt
-        retries: 2
         shell:
             """
             set -euo pipefail
@@ -2443,7 +2407,6 @@ else:
         threads: 2
         resources:
             mem_mb=3076
-        retries: 2
         shell:
             """
             set -euo pipefail
@@ -2480,7 +2443,6 @@ rule human_mitogenome_filter_concat:
     threads: rule_resources["human_mitogenome_filter"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["human_mitogenome_filter"]["mem_mb"] * attempt
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -2517,7 +2479,6 @@ rule at_content_filter_concat:
     threads: rule_resources["at_content_filter"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["at_content_filter"]["mem_mb"] * attempt
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -2552,7 +2513,6 @@ rule statistical_outlier_filter_concat:
     threads: rule_resources["statistical_outlier_filter"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["statistical_outlier_filter"]["mem_mb"] * attempt
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -2589,7 +2549,6 @@ if use_reference_filtering:
         threads: rule_resources["reference_filter"]["threads"]
         resources:
             mem_mb=lambda wildcards, attempt: rule_resources["reference_filter"]["mem_mb"] * attempt
-        retries: 2
         shell:
             """
             set -euo pipefail
@@ -2623,7 +2582,6 @@ if use_reference_filtering:
         threads: rule_resources["consensus_generation"]["threads"]
         resources:
             mem_mb=lambda wildcards, attempt: rule_resources["consensus_generation"]["mem_mb"] * attempt
-        retries: 2
         shell:
             """
             set -euo pipefail
@@ -2657,7 +2615,6 @@ if use_reference_filtering:
         threads: 2
         resources:
             mem_mb=3076
-        retries: 2
         shell:
             """
             set -euo pipefail
@@ -2694,7 +2651,6 @@ else:
         threads: rule_resources["consensus_generation"]["threads"]
         resources:
             mem_mb=lambda wildcards, attempt: rule_resources["consensus_generation"]["mem_mb"] * attempt
-        retries: 2
         shell:
             """
             set -euo pipefail
@@ -2727,7 +2683,6 @@ else:
         threads: 1
         resources:
             mem_mb=3076
-        retries: 2
         shell:
             """
             set -euo pipefail
@@ -2763,7 +2718,6 @@ rule human_mitogenome_filter_se:
     threads: rule_resources["human_mitogenome_filter"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["human_mitogenome_filter"]["mem_mb"] * attempt
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -2800,7 +2754,6 @@ rule at_content_filter_se:
     threads: rule_resources["at_content_filter"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["at_content_filter"]["mem_mb"] * attempt
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -2833,7 +2786,6 @@ rule statistical_outlier_filter_se:
     threads: rule_resources["statistical_outlier_filter"]["threads"]
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["statistical_outlier_filter"]["mem_mb"] * attempt
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -2868,7 +2820,6 @@ if use_reference_filtering:
         threads: rule_resources["reference_filter"]["threads"]
         resources:
             mem_mb=lambda wildcards, attempt: rule_resources["reference_filter"]["mem_mb"] * attempt
-        retries: 2
         shell:
             """
             set -euo pipefail
@@ -2900,7 +2851,6 @@ if use_reference_filtering:
         threads: rule_resources["consensus_generation"]["threads"]
         resources:
             mem_mb=lambda wildcards, attempt: rule_resources["consensus_generation"]["mem_mb"] * attempt
-        retries: 2
         shell:
             """
             set -euo pipefail
@@ -2933,7 +2883,6 @@ if use_reference_filtering:
         threads: 2
         resources:
             mem_mb=3076
-        retries: 2
         shell:
             """
             set -euo pipefail
@@ -2968,7 +2917,6 @@ else:
         threads: rule_resources["consensus_generation"]["threads"]
         resources:
             mem_mb=lambda wildcards, attempt: rule_resources["consensus_generation"]["mem_mb"] * attempt
-        retries: 2
         shell:
             """
             set -euo pipefail
@@ -3000,7 +2948,6 @@ else:
         threads: 1
         resources:
             mem_mb=3076
-        retries: 2
         shell:
             """
             set -euo pipefail
@@ -3037,7 +2984,6 @@ rule remove_fasta_cleaner_files:
     threads: 1
     resources:
         mem_mb=2048
-    retries: 2
     run:
         def cleanup_fasta_files(mode_dir, mode_name, completion_file):       
             removed_files = 0
@@ -3150,7 +3096,6 @@ rule remove_fasta_cleaner_files_se:
     threads: 1
     resources:
         mem_mb=2048
-    retries: 2
     run:
         removed_files = 0
         total_size_saved = 0
@@ -3198,7 +3143,6 @@ rule cat_consensus_files:
     threads: 2
     resources:
         mem_mb=3076
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -3226,7 +3170,6 @@ rule barcode_consensus_count:
     threads: 1
     resources:
         mem_mb=1024
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -3258,7 +3201,6 @@ rule structural_validation:
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["structural_validation"]["mem_mb"] * attempt,
         slurm_partition=rule_resources["structural_validation"]["partition"]
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -3296,7 +3238,6 @@ rule local_blast:
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["taxonomic_validation"]["mem_mb"] * attempt,
         slurm_partition=rule_resources["taxonomic_validation"]["partition"]
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -3356,7 +3297,6 @@ rule blast2taxonomy:
         os.path.join(main_output_dir, f"04_barcode_validation/logs/02_taxonomic_validation.log")
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["blast2taxonomy"]["mem_mb"] * attempt
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -3427,7 +3367,6 @@ rule extract_stats_to_csv_merge:
         ref_seqs_arg=lambda wildcards, input: f"--ref_seqs {input.ref_seqs}" if run_gene_fetch else ""
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["extract_stats_to_csv"]["mem_mb"] * attempt
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -3468,7 +3407,6 @@ rule extract_stats_to_csv_concat:
         ref_seqs_arg=lambda wildcards, input: f"--ref_seqs {input.ref_seqs}" if run_gene_fetch else ""
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["extract_stats_to_csv"]["mem_mb"] * attempt
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -3508,7 +3446,6 @@ rule extract_stats_to_csv_se:
         ref_seqs_arg=lambda wildcards, input: f"--ref_seqs {input.ref_seqs}" if run_gene_fetch else ""
     resources:
         mem_mb=lambda wildcards, attempt: rule_resources["extract_stats_to_csv"]["mem_mb"] * attempt
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -3533,7 +3470,6 @@ rule combine_stats_files:
     threads: 2
     resources:
         mem_mb=3076
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -3556,7 +3492,6 @@ rule val_barcode_recovery_metrics_combine:
     threads: 1
     resources:
         mem_mb=3076
-    retries: 3
     shell:
         """
         set -euo pipefail
@@ -3581,7 +3516,6 @@ rule barcoding_outcome:
     threads: 1
     resources:
         mem_mb=4096
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -3610,7 +3544,6 @@ rule download_taxdump:
         os.path.join(taxdump_dir, "download_taxdump.log")
     resources:
         mem_mb = rule_resources["download_taxdump"]["mem_mb"]
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -3684,7 +3617,6 @@ rule multiqc_plots:
         os.path.join(main_output_dir, "05_barcoding_outcome/logs/multiqc_plots.log")
     resources:
         mem_mb = rule_resources["multiqc_plots"]["mem_mb"]
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -3735,7 +3667,6 @@ rule multiqc:
         os.path.join(main_output_dir, "05_barcoding_outcome/logs/multiqc.log")
     resources:
         mem_mb = rule_resources["multiqc"]["mem_mb"]
-    retries: 2
     shell:
         """
         set -euo pipefail
@@ -3786,7 +3717,6 @@ rule cleanup_files:
     threads: 1
     resources:
         mem_mb=3072
-    retries: 2
     run:      
         # Function to clean up a specific mode's files
         def cleanup_mode_files(mode_dir, mode_name):

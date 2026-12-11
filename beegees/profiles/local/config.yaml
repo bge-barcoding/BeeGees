@@ -21,4 +21,5 @@ rerun-incomplete: true       # Re-run jobs whose outputs were left incomplete
 #printshellcmds: true        # Echo the shell command for each job
 
 # --- Retries ---
-restart-times: 3             # Retry a failed job up to 3 times.
+restart-times: 3             # Retry a failed job up to 3 times (4 attempts in total). This is the only place the retry count is set; the
+                             # Snakefile has no rule-level `retries:` directives (see profiles/slurm/config.yaml for why).
