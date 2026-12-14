@@ -19,6 +19,11 @@
   printed on its own line, so the two can be compared. Previously the `.out`
   printed only `mem_mb`, which could differ from the real allocation. The
   out-of-memory failure message uses the SLURM value too.
+- The SE MitoGeneExtractor rule's failure handling now matches merge and
+  concat. On an OOM kill (exit 137) it reports the SLURM allocation, input
+  file size and read count. It also distinguishes exit 1 (general error) from
+  other exit codes and prints a "Final system state" section. Previously it
+  printed only "Process killed (likely out of memory)".
 - The MGE `.out` line "Number of sequences" is renamed "Reads in input file
   (FASTQ records)" and is now the line count / 4. It was `grep -c "^@"`,
   which also counted quality lines that start with "@" (Phred+33 Q31),

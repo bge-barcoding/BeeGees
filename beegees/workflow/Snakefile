@@ -1816,14 +1816,25 @@ rule MitoGeneExtractor_se:
             echo "===== MitoGeneExtractor Failed =====" >> {log.out}
             echo "Exit code: $EXIT_CODE" >> {log.out}
             echo "Finished: $(date)" >> {log.out}
+
+            # Enhanced failure analysis
             if [ $EXIT_CODE -eq 137 ]; then
                 echo "ERROR: Process killed (likely out of memory)" >> {log.out}
+                echo "  Current allocation: $ALLOC_MEM" >> {log.out}
+                echo "  File size: ${{FILE_SIZE_H}}" >> {log.out}
+                echo "  Reads in input file: $NUM_SEQUENCES" >> {log.out}
             elif [ $EXIT_CODE -eq 124 ]; then
                 echo "ERROR: Process timed out" >> {log.out}
+            elif [ $EXIT_CODE -eq 1 ]; then
+                echo "ERROR: General error - check error log for details" >> {log.out}
             else
-                echo "ERROR: failure (exit code $EXIT_CODE)" >> {log.out}
+                echo "ERROR: Unknown failure (exit code $EXIT_CODE)" >> {log.out}
             fi
+
+            echo "Final system state:" >> {log.out}
             free -h >> {log.out}
+            echo "===================================" >> {log.out}
+
             exit $EXIT_CODE
         }}
 
