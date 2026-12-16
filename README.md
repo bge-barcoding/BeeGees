@@ -167,6 +167,7 @@ beegees run --config config/config.yaml --profile local --log-file beegees.log
 - **`ID`** - unique sample identifier. Because of regex matching and statistics aggregation, the sample ID is taken as the string before the first underscore, so **avoid `_` characters in sample names** (e.g. `BSNHM002-24` rather than `BSNHM002_24`, `P3-1-A10-2-G1` rather than `P3_1_A10_2_G1`).
 - **`forward`** - absolute path to the forward (R1) read file, gzipped or not. For SE/Ultima runs this is the only read file required.
 - **`reverse`** _(optional)_ - absolute path to the reverse (R2) read file. See [Run mode detection](#run-mode-detection).
+  > **Paired-end reads downloaded from the SRA** usually give both reads of a pair the same name, which makes MitoGeneExtractor fail in concat mode. See [`docs/README_sra_read_names.md`](https://github.com/bge-barcoding/BeeGees/blob/main/docs/README_sra_read_names.md) for how to check your files and add `_R1` / `_R2` to the read names.
 - **`taxid`** _or_ **hierarchical taxonomy** - either an NCBI taxid, found by searching the expected species/genus/family in the [NCBI taxonomy database](https://www.ncbi.nlm.nih.gov/taxonomy), or a taxonomic lineage (columns `phylum`, `class`, `order`, `family`, `genus`, `species`), from which the taxid of the lowest identified rank is retrieved.
 
 

@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- New `docs/README_sra_read_names.md`, linked from the README's samples.csv
+  section. Paired-end files downloaded from the SRA usually give R1 and R2
+  the same read names, so in concat mode MitoGeneExtractor stops with "names
+  not unique" (exit code 253, not an out-of-memory error). The doc explains
+  how to recognise and check this, and gives commands that add `_R1` / `_R2`
+  to the read names before the files go into BeeGees. The pipeline itself is
+  unchanged.
 - `top_matching_hit` and its statistics (`pident`, `length`/`aligned_length`,
   `mismatch`, `gaps`, `evalue`) now describe the matching hit only. When
   `match_taxonomy = NO`, `tv_blast2taxonomy.py` writes `null` to all of them,
