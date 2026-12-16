@@ -545,7 +545,7 @@ The primary deliverable is a multi-FASTA of all barcodes that passed both struct
 One sequence per sample (the best-ranking barcode per process ID), with a header encoding the sample ID, MGE parameters, validation rank, and taxonomic match. Only produced when both validation steps complete successfully.
 
 ## Final metrics CSV ##
-`val_csv_merger.py` merges validation outputs with preprocessing and recovery statistics into a single per-barcode-candidate CSV:
+`val_csv_merger.py` merges barcode recovery statistics with the structural and taxonomic validation outputs into a single per-barcode-candidate CSV:
 
 ```
 {output_dir}/{run_name}_final_metrics.csv

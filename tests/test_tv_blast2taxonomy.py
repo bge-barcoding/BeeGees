@@ -444,3 +444,88 @@ class TestSelectBestSequences:
         out = tv_blast2tax.select_best_sequences(results, _logger)
         yes_ids = {r["Process_ID"] for r in out if r["selected"] == "YES"}
         assert yes_ids == {"P1", "P2"}
+
+
+class TestMatchingHitColumnsEndToEnd:
+    """Runs the script on a small dataset and checks the matching-hit columns.
+
+    top_matching_hit and its statistics describe the accepted (matching) hit only. When
+    match_taxonomy is NO they must all be 'null', not the best non-matching hit's values.
+    """
+
+    HIT_COLUMNS = ["top_matching_hit", "pident", "length", "mismatch", "gaps", "evalue"]
+
+    @pytest.fixture()
+    def run_script(self, tmp_path):
+        import csv
+        import subprocess
+        import sys
+
+        (tmp_path / "exp.csv").write_text(
+            "Process ID,phylum,class,order,family,genus,species\n"
+            "PROC1,Arthropoda,Insecta,Ephemeroptera,Baetidae,Baetis,Baetis rhodani\n"
+            "PROC2,Arthropoda,Insecta,Ephemeroptera,Baetidae,Baetis,Baetis rhodani\n"
+            "PROC3,Arthropoda,Insecta,Ephemeroptera,Baetidae,Baetis,Baetis rhodani\n"
+        )
+        tax_header = "bin\tkingdom\tphylum\tclass\torder\tfamily\tsubfamily\ttribe\tgenus\tspecies\tsubspecies\n"
+        (tmp_path / "tax.tsv").write_text(
+            tax_header
+            + "BOLD:AAA0001\tAnimalia\tChordata\tMammalia\tPrimates\tHominidae\t\t\tHomo\tHomo sapiens\t\n"
+            + "BOLD:AAA0002\tAnimalia\tArthropoda\tInsecta\tEphemeroptera\tHeptageniidae\t\t\tEcdyonurus\tEcdyonurus venosus\t\n"
+            + "BOLD:AAA0003\tAnimalia\tArthropoda\tInsecta\tEphemeroptera\tBaetidae\t\t\tBaetis\tBaetis rhodani\t\n"
+        )
+        cols = ["seq_id"]
+        for i in (1, 2):
+            cols += [f"hit{i}", f"hit{i}_pident", f"hit{i}_length", f"hit{i}_mismatch",
+                     f"hit{i}_evalue", f"hit{i}_description", f"hit{i}_gaps"]
+        (tmp_path / "blast.csv").write_text(
+            ",".join(cols) + "\n"
+            # PROC1: best hit is human (99.5%), the other is the wrong family -> no match
+            "PROC1_r_1_s_50,BOLD:AAA0001,99.5,650,3,0.0,human,0,BOLD:AAA0002,88.0,640,77,1e-150,mayfly,2\n"
+            # PROC2: same human hit, plus a species-level match at 97%
+            "PROC2_r_1_s_50,BOLD:AAA0001,99.5,650,3,0.0,human,0,BOLD:AAA0003,97.0,645,19,1e-170,baetis,1\n"
+            # PROC3: a matching hit that fails min_pident, so nothing passes the filters
+            "PROC3_r_1_s_50,BOLD:AAA0003,70.0,645,190,1e-50,baetis,4,,,,,,,\n"
+        )
+        (tmp_path / "seqs.fasta").write_text(
+            ">PROC1_r_1_s_50\nACGT\n>PROC2_r_1_s_50\nACGT\n>PROC3_r_1_s_50\nACGT\n")
+
+        result = subprocess.run(
+            [sys.executable, str(_script),
+             "--input-blast-csv", str(tmp_path / "blast.csv"),
+             "--input-taxonomy-file", str(tmp_path / "tax.tsv"),
+             "--input-exp-taxonomy", str(tmp_path / "exp.csv"),
+             "--input-fasta", str(tmp_path / "seqs.fasta"),
+             "--output-csv", str(tmp_path / "out.csv"),
+             "--output-fasta", str(tmp_path / "out.fasta"),
+             "--taxval-rank", "family", "--min-pident", "80", "--min-length", "100"],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 0, result.stderr
+        with open(tmp_path / "out.csv") as fh:
+            return {row["seq_id"]: row for row in csv.DictReader(fh)}
+
+    def test_no_match_reports_null_not_best_overall_hit(self, run_script):
+        row = run_script["PROC1_r_1_s_50"]
+        assert row["match_taxonomy"] == "NO"
+        assert row["matched_rank"] == "null"
+        for col in self.HIT_COLUMNS:
+            assert row[col] == "null", f"{col} = {row[col]!r}"
+        # The non-matching hits are still visible for diagnosis
+        assert row["obs_taxonomy"].startswith("BOLD:AAA0001: Homo sapiens (species)")
+
+    def test_match_reports_the_matching_hit(self, run_script):
+        row = run_script["PROC2_r_1_s_50"]
+        assert row["match_taxonomy"] == "YES"
+        assert row["matched_rank"] == "species"
+        assert row["top_matching_hit"] == "BOLD:AAA0003"
+        assert (row["pident"], row["length"], row["mismatch"], row["gaps"], row["evalue"]) == \
+            ("97.0", "645", "19", "1", "1e-170")
+        assert row["selected"] == "YES"
+
+    def test_no_hits_passing_filters_reports_null(self, run_script):
+        row = run_script["PROC3_r_1_s_50"]
+        assert row["match_taxonomy"] == "NO"
+        for col in self.HIT_COLUMNS:
+            assert row[col] == "null", f"{col} = {row[col]!r}"
+        assert row["obs_taxonomy"] == ""

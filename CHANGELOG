@@ -1,6 +1,22 @@
 # Changelog
 
 ## Unreleased
+- `top_matching_hit` and its statistics (`pident`, `length`/`aligned_length`,
+  `mismatch`, `gaps`, `evalue`) now describe the matching hit only. When
+  `match_taxonomy = NO`, `tv_blast2taxonomy.py` writes `null` to all of them,
+  as it already does for `matched_rank`. Previously they held the best
+  non-matching hit, which read as a "top matching hit" (e.g. a 99.5% human
+  contaminant). A sequence with no hits passing `min_pident`/`min_length`
+  now also gets `null`, where it used to get `No hits`. The best
+  non-matching hits are still listed in `obs_taxonomy`, and the best one is
+  logged. Barcode selection is unaffected, as it only ranks matching rows.
+- `barcoding_outcome.py`: for rows without a matching hit (PARTIAL samples),
+  `observed_taxonomy` now comes from the first `obs_taxonomy` entry, i.e. the
+  best overall hit. This keeps the "what did it hit instead" information that
+  used to come from `top_matching_hit`.
+- README "Final metrics CSV" no longer says the file includes preprocessing
+  statistics; `val_csv_merger.py` merges none. Read QC stays in the
+  per-mode `fastp_summary-*.csv` files.
 - Removed every rule-level `retries:` directive from the Snakefile (70 rules).
   The retry count now comes only from `restart-times` in the profile.
   Under the SLURM profile, a rule's `retries:` overrode the `--retries 0` that

@@ -82,10 +82,10 @@ Some columns mean different things depending on the row type. The notes in the t
 | 33 | `obs_taxonomy` | Top 10 BLAST hits that pass `min_pident`/`min_length`, sorted by % identity, length, mismatches and e-value. Format: `sseqid: Taxon (rank), …; …`, listing species/genus/family/order for each hit. | text | Ignores the validation floor. The first entry is **not** necessarily the accepted hit. A repeated accession is a separate HSP. |
 | 34 | `match_taxonomy` | Whether any hit (after the `min_pident`/`min_length` filters) matches the expected lineage at or below the floor. Names are compared whole, ignoring case and whitespace. | `YES` / `NO` | |
 | 35 | `matched_rank` | Most specific rank at which the accepted BLAST hit matches the expected lineage (i.e. the taxonomic rank at which the expected and observed taxonomy agree). | `species`/`genus`/`family`/`order`, or `null` if no match | |
-| 36 | `top_matching_hit` | Subject ID (`sseqid`) of the accepted hit: the first hit, by descending % identity, that matches at or below the floor. | text / `No hits` | If `match_taxonomy = NO`, this is the best overall hit by quality instead. |
-| 37 | `pident` | BLAST % identity of the hit in `top_matching_hit`. | number (0–100) | |
-| 38 | `aligned_length` | BLAST alignment length of that hit. | integer (bp) | |
-| 39 | `mismatch` | BLAST mismatches for that hit. | integer | |
-| 40 | `evalue` | BLAST e-value for that hit. | number | |
-| 41 | `gaps` | BLAST gap openings (`gapopen`) for that hit. | integer | Not total gap positions.|
+| 36 | `top_matching_hit` | Subject ID (`sseqid`) of the accepted hit: the first hit, by descending % identity, that matches at or below the floor. | text / `null` | `null` if `match_taxonomy = NO`: no hit matched, so there is no matching hit to report. The best non-matching hits are still listed in `obs_taxonomy`. |
+| 37 | `pident` | BLAST % identity of the hit in `top_matching_hit`. | number (0–100) / `null` | `null` if `match_taxonomy = NO`. |
+| 38 | `aligned_length` | BLAST alignment length of that hit. | integer (bp) / `null` | `null` if `match_taxonomy = NO`. |
+| 39 | `mismatch` | BLAST mismatches for that hit. | integer / `null` | `null` if `match_taxonomy = NO`. |
+| 40 | `evalue` | BLAST e-value for that hit. | number / `null` | `null` if `match_taxonomy = NO`. |
+| 41 | `gaps` | BLAST gap openings (`gapopen`) for that hit. | integer / `null` | Not total gap positions. `null` if `match_taxonomy = NO`. |
 | 42 | `selected` | `YES` for the one best sequence per Sample ID among `match_taxonomy = YES` rows; `NO` otherwise. Priority: most specific `matched_rank` → fewest gaps → fewest mismatches → highest pident → lowest e-value → longest alignment → highest MGE `s` → highest MGE `r` → `fcleaner` preferred. | `YES` / `NO` | `YES` rows make up `{run_name}_validated_barcodes.fasta`. A Sample ID with no matches has no `YES` row. |

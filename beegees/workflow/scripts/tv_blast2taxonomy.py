@@ -74,6 +74,10 @@ VALIDATION STRATEGY
 OUTPUT
 ======
 - CSV: Validation outcomes, matched ranks, hit statistics, obs_taxonomy field, gaps, full lineage, selection status
+- top_matching_hit and its statistics (pident, length, mismatch, gaps, evalue) describe the accepted
+  (matching) hit only. When match_taxonomy is NO they are all 'null', like matched_rank: no hit
+  matched, so there is no matching hit to report. The best non-matching hits are still listed in
+  obs_taxonomy.
 - FASTA: Only sequences with successful taxonomic matches
 - obs_taxonomy: Shows top 10 hits with "sseqid: Taxonomy (rank)" format. This field is DIAGNOSTIC
   ONLY: it is ordered by hit quality and reports all four ranks regardless of the validation floor,
@@ -84,7 +88,7 @@ AUTHORS
 =======
 Dan Parsons @NHMUK
 License: MIT
-Version: 2.7
+Version: 2.8
 """
 
 import argparse
@@ -894,14 +898,16 @@ def main():
         else:
             match_taxonomy = "NO"
             matched_rank = "null"
-            # For non-matching cases, show the top overall hit after filtering for reference
+            # No matching hit, so the matching-hit columns are reported as 'null'. A non-matching hit
+            # is deliberately NOT put in them; the best non-matching hits remain in obs_taxonomy, and
+            # the best one is logged here for diagnosis.
+            best_hit = None
             filtered_hits = [h for h in hits if h['pident'] >= args.min_pident and h['length'] >= args.min_length]
             if filtered_hits:
-                sorted_filtered = sort_hits_by_quality(filtered_hits)
-                best_hit = sorted_filtered[0]
-                logger.info(f"No taxonomic matches found. Showing top overall hit by quality: {best_hit['hit_id']}")
+                top_overall = sort_hits_by_quality(filtered_hits)[0]
+                logger.info(f"No taxonomic matches found. Top overall (non-matching) hit by quality: "
+                            f"{top_overall['hit_id']} (pident={top_overall['pident']}, length={top_overall['length']})")
             else:
-                best_hit = None
                 logger.info(f"No hits passed quality filters")
         
         # Log the processing results for this sample
@@ -923,12 +929,13 @@ def main():
             'obs_taxonomy': obs_taxonomy_str,
             'match_taxonomy': match_taxonomy,
             'matched_rank': matched_rank,
-            'top_matching_hit': best_hit['hit_id'] if best_hit else 'No hits',
-            'pident': best_hit['pident'] if best_hit else '',
-            'length': best_hit['length'] if best_hit else '',
-            'mismatch': best_hit['mismatch'] if best_hit else '',
-            'gaps': best_hit['gaps'] if best_hit else '',
-            'evalue': best_hit['evalue'] if best_hit else ''
+            # Matching hit only: 'null' when match_taxonomy is NO (see OUTPUT in the module docstring)
+            'top_matching_hit': best_hit['hit_id'] if best_hit else 'null',
+            'pident': best_hit['pident'] if best_hit else 'null',
+            'length': best_hit['length'] if best_hit else 'null',
+            'mismatch': best_hit['mismatch'] if best_hit else 'null',
+            'gaps': best_hit['gaps'] if best_hit else 'null',
+            'evalue': best_hit['evalue'] if best_hit else 'null'
         }
         
         # Add to matching sequences for FASTA output if there was a match

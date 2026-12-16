@@ -195,6 +195,33 @@ def lookup_observed_taxonomy(top_matching_hit: str, obs_taxonomy: str) -> str:
     return 'NA'
 
 
+# top_matching_hit values meaning "no matching hit". tv_blast2taxonomy.py writes 'null' when
+# match_taxonomy is NO; the final metrics CSV carries that as an empty cell. 'No hits' is the value
+# older versions wrote when no hit passed the quality filters.
+NO_MATCHING_HIT_VALUES = {'', 'null', 'no hits'}
+
+
+def observed_taxonomy_for_row(row: dict) -> str:
+    """
+    Return the observed-taxonomy entry to report for one metrics row.
+
+    A row with a matching hit reports that hit's obs_taxonomy entry. A row without one
+    (match_taxonomy NO, so top_matching_hit is null/empty) reports the first obs_taxonomy entry,
+    i.e. the best hit overall by quality, so a failed sample still shows what it hit instead.
+
+    Returns:
+        The obs_taxonomy entry, or 'NA' if there is none
+    """
+    top_hit = (row.get('top_matching_hit') or '').strip()
+    obs_tax = (row.get('obs_taxonomy') or '').strip()
+
+    if top_hit.lower() not in NO_MATCHING_HIT_VALUES:
+        return lookup_observed_taxonomy(top_hit, obs_tax)
+
+    first_entry = obs_tax.split(';')[0].strip() if obs_tax else ''
+    return first_entry or 'NA'
+
+
 def get_taxonomy_info(rows: list, outcome: str, taxonomy_lookup: dict, sample_id: str) -> tuple:
     """
     Extract expected_taxonomy and observed_taxonomy for an ID.
@@ -215,27 +242,21 @@ def get_taxonomy_info(rows: list, outcome: str, taxonomy_lookup: dict, sample_id
         # Find the row where selected == 'YES'
         for row in rows:
             if row['selected'].strip() == 'YES':
-                top_hit = row.get('top_matching_hit', '').strip()
-                obs_tax = row.get('obs_taxonomy', '').strip()
-                observed_taxonomy = lookup_observed_taxonomy(top_hit, obs_tax)
-                return expected_taxonomy, observed_taxonomy
+                return expected_taxonomy, observed_taxonomy_for_row(row)
         # Fallback (shouldn't happen for PASS)
         return expected_taxonomy, 'NA'
 
     else:
-        # PARTIAL or FAIL: collect all top_matching_hits and look them up
+        # PARTIAL or FAIL: report each distinct observed hit across the sample's rows. These rows
+        # have no matching hit, so observed_taxonomy_for_row() falls back to the best overall hit.
         observed_taxonomies = []
-        seen_hits = set()
+        seen_entries = set()
 
         for row in rows:
-            top_hit = row.get('top_matching_hit', '').strip()
-            obs_tax = row.get('obs_taxonomy', '').strip()
-
-            if top_hit and top_hit not in seen_hits:
-                seen_hits.add(top_hit)
-                result = lookup_observed_taxonomy(top_hit, obs_tax)
-                if result != 'NA':
-                    observed_taxonomies.append(result)
+            result = observed_taxonomy_for_row(row)
+            if result != 'NA' and result not in seen_entries:
+                seen_entries.add(result)
+                observed_taxonomies.append(result)
 
         if observed_taxonomies:
             observed_taxonomy = '; '.join(observed_taxonomies)

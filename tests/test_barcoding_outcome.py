@@ -60,3 +60,55 @@ class TestLookupObservedTaxonomy:
 
     def test_whitespace_hit_returns_na(self):
         assert bc_outcome.lookup_observed_taxonomy("   ", "BOLD123|Apis mellifera") == "NA"
+
+
+class TestObservedTaxonomyForRow:
+    """A row without a matching hit falls back to the first obs_taxonomy entry."""
+
+    OBS = ("BOLD:AAA0001: Homo sapiens (species), Homo (genus), Hominidae (family), Primates (order); "
+           "BOLD:AAA0002: Ecdyonurus venosus (species), Ecdyonurus (genus), Heptageniidae (family), "
+           "Ephemeroptera (order)")
+    HUMAN = "BOLD:AAA0001: Homo sapiens (species), Homo (genus), Hominidae (family), Primates (order)"
+    MAYFLY = ("BOLD:AAA0002: Ecdyonurus venosus (species), Ecdyonurus (genus), Heptageniidae (family), "
+              "Ephemeroptera (order)")
+
+    def test_matching_hit_is_looked_up(self):
+        row = {"top_matching_hit": "BOLD:AAA0002", "obs_taxonomy": self.OBS}
+        assert bc_outcome.observed_taxonomy_for_row(row) == self.MAYFLY
+
+    @pytest.mark.parametrize("no_hit", ["null", "", "No hits", "  null  "])
+    def test_no_matching_hit_uses_first_obs_entry(self, no_hit):
+        row = {"top_matching_hit": no_hit, "obs_taxonomy": self.OBS}
+        assert bc_outcome.observed_taxonomy_for_row(row) == self.HUMAN
+
+    def test_missing_column_uses_first_obs_entry(self):
+        assert bc_outcome.observed_taxonomy_for_row({"obs_taxonomy": self.OBS}) == self.HUMAN
+
+    def test_no_matching_hit_and_no_obs_is_na(self):
+        assert bc_outcome.observed_taxonomy_for_row({"top_matching_hit": "null", "obs_taxonomy": ""}) == "NA"
+
+
+class TestGetTaxonomyInfoWithoutMatchingHit:
+    OBS1 = TestObservedTaxonomyForRow.OBS
+    HUMAN = TestObservedTaxonomyForRow.HUMAN
+
+    def test_partial_reports_best_overall_hit(self):
+        rows = [
+            {"selected": "NO", "match_taxonomy": "NO", "top_matching_hit": "", "obs_taxonomy": self.OBS1},
+            {"selected": "NO", "match_taxonomy": "NO", "top_matching_hit": "", "obs_taxonomy": self.OBS1},
+        ]
+        expected, observed = bc_outcome.get_taxonomy_info(rows, "PARTIAL", {"PROC1": "exp"}, "PROC1")
+        assert expected == "exp"
+        assert observed == self.HUMAN  # de-duplicated across rows
+
+    def test_partial_with_no_hits_is_na(self):
+        rows = [{"selected": "NO", "match_taxonomy": "NO", "top_matching_hit": "", "obs_taxonomy": ""}]
+        assert bc_outcome.get_taxonomy_info(rows, "PARTIAL", {}, "PROC1") == ("", "NA")
+
+    def test_pass_uses_matching_hit(self):
+        mayfly = TestObservedTaxonomyForRow.MAYFLY
+        rows = [
+            {"selected": "NO", "match_taxonomy": "NO", "top_matching_hit": "", "obs_taxonomy": self.OBS1},
+            {"selected": "YES", "match_taxonomy": "YES", "top_matching_hit": "BOLD:AAA0002", "obs_taxonomy": self.OBS1},
+        ]
+        assert bc_outcome.get_taxonomy_info(rows, "PASS", {}, "PROC1") == ("", mayfly)
