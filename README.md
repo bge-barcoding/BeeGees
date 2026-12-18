@@ -517,8 +517,10 @@ Structural validation (via `structural_validation.py`) assesses every barcode co
    - No original `N`s (`barcode_ambiguous_bases_original == 0`)
    - No stop codons (`stop_codons == 0`)
    - A valid reading frame (`reading_frame >= 0`)
-   - Sufficient informative content (`barcode_base_count > 300` bp)
+   - Sufficient informative content (`barcode_base_count` ≥ 300 bp)
    - Acceptable post-processing quality (`barcode_ambiguous_bases` < 30% of `barcode_base_count`)
+
+   So only rank 1–3 sequences can pass. They still also need fewer than 30% ambiguous bases.
 
 ## Taxonomic validation ##
 Taxonomic validation runs in two steps, via `tv_local_blast.py` and `tv_blast2taxonomy.py`.

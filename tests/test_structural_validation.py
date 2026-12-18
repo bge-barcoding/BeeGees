@@ -122,13 +122,31 @@ class TestPassesQualityCriteria:
     def test_too_short_fails(self):
         assert struct_val.passes_quality_criteria(self._result(barcode_base_count=200)) is False
 
+    def test_300_bases_passes(self):
+        # 300 is the lower bound of rank 3 (300-399), so a 300-base barcode must pass
+        assert struct_val.passes_quality_criteria(self._result(barcode_base_count=300)) is True
+
+    def test_299_bases_fails(self):
+        assert struct_val.passes_quality_criteria(self._result(barcode_base_count=299)) is False
+
+    def test_300_bases_with_original_n_fails(self):
+        result = self._result(barcode_base_count=300, barcode_ambiguous_bases_original=1)
+        assert struct_val.passes_quality_criteria(result) is False
+
+    def test_every_passing_base_count_has_rank_3_or_better(self):
+        # The pass threshold and the rank bands must agree: the shortest passing
+        # barcode is rank 3 and the longest failing one is rank 4.
+        threshold = struct_val.MIN_BARCODE_BASE_COUNT
+        assert struct_val.calculate_barcode_rank(0, 0, True, threshold) == 3
+        assert struct_val.calculate_barcode_rank(0, 0, True, threshold - 1) == 4
+
     def test_high_ambiguity_fails(self):
         # 30% ambiguity exactly at threshold → fails (>= 0.30)
         result = self._result(barcode_base_count=100, barcode_ambiguous_bases=30)
         assert struct_val.passes_quality_criteria(result) is False
 
     def test_just_below_ambiguity_threshold_passes(self):
-        # barcode_base_count must be > 300; use 400 to satisfy that check
+        # barcode_base_count must be >= 300; use 400 to satisfy that check
         result = self._result(barcode_base_count=400, barcode_ambiguous_bases=29)
         assert struct_val.passes_quality_criteria(result) is True
 

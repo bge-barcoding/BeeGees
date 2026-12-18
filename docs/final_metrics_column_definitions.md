@@ -62,12 +62,12 @@ Some columns mean different things depending on the row type. The notes in the t
 | 23 | `barcode_length` | Length of the barcode region taken from the consensus by nhmmer alignment to the marker HMM, rebuilt in HMM coordinates, with leading/trailing Ns trimmed. | integer (bp) | |
 | 24 | `barcode_ambiguous_bases_original` | Ns already in the sequence before HMM processing. Shows genuine ambiguity in the consensus, and is a sign of a chimeric barcode. | integer | Must be 0 to pass. |
 | 25 | `barcode_ambiguous_bases` | All Ns in the final, HMM-aligned barcode region: original Ns plus gaps turned into Ns. | integer | Must be < 30% of `barcode_base_count` to pass. |
-| 26 | `barcode_base_count` | Informative bases in the barcode: `barcode_length − barcode_ambiguous_bases`. | integer | Must be > 300 to pass. |
+| 26 | `barcode_base_count` | Informative bases in the barcode: `barcode_length − barcode_ambiguous_bases`. | integer | Must be ≥ 300 to pass. |
 | 27 | `reading_frame` | Reading frame (0, 1 or 2) with the fewest internal stop codons after translation with the configured genetic code. `-1` = no valid frame / empty barcode. | integer (−1, 0, 1, 2) | Must be ≥ 0 to pass. |
 | 28 | `stop_codons` | Internal stop codons in the chosen frame. A terminal stop isn't counted. | integer | Must be 0 to pass. |
 | 29 | `barcode_rank` | Quality rank, lower is better. **1:** ≥ 500 bp. **2:** 400–499. **3:** 300–399. **4:** 200–299. **5:** 1–199. Ranks 1–5 need no original Ns, no stop codons and a valid frame. **6:** has original Ns, has stop codons / no valid frame, or no bases. bp here means `barcode_base_count`. | integer 1–6 | |
 
-**Pass criteria for structural validation** (all must hold): `barcode_ambiguous_bases_original == 0`, `stop_codons == 0`, `reading_frame >= 0`, `barcode_base_count > 300`, `barcode_ambiguous_bases < 0.3 × barcode_base_count`. Only passing sequences go on to taxonomic validation.
+**Pass criteria for structural validation** (all must hold): `barcode_ambiguous_bases_original == 0`, `stop_codons == 0`, `reading_frame >= 0`, `barcode_base_count >= 300`, `barcode_ambiguous_bases < 0.3 × barcode_base_count`. So only ranks 1–3 can pass. Only passing sequences go on to taxonomic validation.
 
 ---
 

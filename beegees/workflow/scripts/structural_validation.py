@@ -51,7 +51,7 @@ For each unique process ID, a sequence must pass ALL of these filters to be writ
 - barcode_ambiguous_bases_original == 0 (no original N's before processing)
 - stop_codons == 0 (valid protein-coding sequence)
 - reading_frame >= 0 (valid reading frame identified)
-- barcode_base_count > 300 (sufficient actual nucleotides)
+- barcode_base_count >= 300 (sufficient actual nucleotides; rank 3 starts at 300, so ranks 1-3 can pass)
 - barcode_ambiguous_bases < 30% of barcode_base_count (acceptable quality after processing)
 
 Selection Criterion:
@@ -819,13 +819,18 @@ def calculate_full_rank(ambiguous_bases):
     return 3
 
 
+# Minimum barcode_base_count to pass structural validation. Matches the lower
+# bound of rank 3 (300-399), so a 300-base barcode can pass.
+MIN_BARCODE_BASE_COUNT = 300
+
+
 def passes_quality_criteria(result):
     # Basic structural validation
     if result['barcode_ambiguous_bases_original'] != 0 or result['stop_codons'] != 0 or result['reading_frame'] < 0:
         return False
     
     # Additional quality criteria
-    if result['barcode_base_count'] <= 300:
+    if result['barcode_base_count'] < MIN_BARCODE_BASE_COUNT:
         return False
     
     # Check if barcode_ambiguous_bases < 30% of barcode_base_count
@@ -1262,7 +1267,7 @@ def select_best_sequences_for_all_processes(process_groups):
             # Log warning for processes with no qualifying sequences
             processes_with_no_qualifying_sequences.append(process_id)
             logging.warning(f"Process {process_id}: No sequences passed quality criteria "
-                          f"(requires: no 'original' N's, no stop codons, valid reading frame, > 300 base count, < 30% ambiguous bases)")
+                          f"(requires: no 'original' N's, no stop codons, valid reading frame, >= {MIN_BARCODE_BASE_COUNT} base count, < 30% ambiguous bases)")
     
     if processes_with_no_qualifying_sequences:
         logging.warning(f"Total processes with no qualifying sequences: {len(processes_with_no_qualifying_sequences)}")
@@ -1382,7 +1387,7 @@ def main():
     else:
         logging.info(f"Using standard selection mode with quality-based criteria:")
         logging.info(f"  - No original N's, no stop codons, and valid reading frame required")
-        logging.info(f"  - Barcode base count > 300")
+        logging.info(f"  - Barcode base count >= {MIN_BARCODE_BASE_COUNT}")
         logging.info(f"  - Ambiguous bases < 30% of base count")
         logging.info(f"  - Select highest base count among qualifying sequences")
     
@@ -1466,7 +1471,7 @@ def main():
             logging.info("  - No original N's (barcode_ambiguous_bases_original == 0)")
             logging.info("  - No stop codons (stop_codons == 0)")
             logging.info("  - Valid reading frame (reading_frame >= 0)")
-            logging.info("  - Barcode base count > 300")
+            logging.info(f"  - Barcode base count >= {MIN_BARCODE_BASE_COUNT}")
             logging.info("  - Ambiguous bases < 30% of base count")
             logging.info("="*60)
             
@@ -1536,7 +1541,7 @@ def main():
                 logging.warning("  - No original N's (barcode_ambiguous_bases_original == 0)")
                 logging.warning("  - No stop codons (stop_codons == 0)")
                 logging.warning("  - Valid reading frame (reading_frame >= 0)")
-                logging.warning("  - Barcode base count > 300")
+                logging.warning(f"  - Barcode base count >= {MIN_BARCODE_BASE_COUNT}")
                 logging.warning("  - Ambiguous bases < 30% of base count")
      
     except Exception as e:

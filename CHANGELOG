@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- Structural validation now passes barcodes with `barcode_base_count` of
+  300 or more (was more than 300). Rank 3 covers 300-399 bp, so a 300-base,
+  rank-3 barcode used to fail. Original Ns, stop codons and the 30%
+  ambiguous-base limit still apply. README, column definitions and log
+  messages updated to match.
 - SE mode: raw MGE consensus rows in the barcode recovery stats and
   `final_metrics.csv` now get their `fasta_header`, and so their structural
   and taxonomic validation values. `compile_barcoding_stats.py` added the
