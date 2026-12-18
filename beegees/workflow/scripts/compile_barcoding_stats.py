@@ -29,8 +29,10 @@ Arguments:
         Remove all rows where fasta_header == 'null' from the output
 
 Auto-detection:
-    The script automatically detects "merge_mode" or "concat_mode" in file paths and appends
-    "_merge" or "_concat" to the mge_params column accordingly, for FASTA-derived (alignment) rows.
+    The script detects the preprocessing mode from a "merge_mode", "concat_mode" or "se_mode"
+    directory in the input/output paths, and appends "_merge", "_concat" or "_se" to the
+    mge_params column of FASTA-derived (alignment) rows. This must match the mode suffix that
+    rename_headers.py adds to the raw consensus headers, or those rows get fasta_header = null.
     Cleaning-derived rows already carry their mode suffix from the cleaning CSV sample_name itself,
     via extract_cleaning_info(), so no additional handling is required there.
 
@@ -165,6 +167,32 @@ def extract_cleaning_info(sample_name):
         logger.warning(f"Could not find base_id pattern '{base_id_pattern}' in {sample_name}")
 
     return base_id, mge_params
+
+# Preprocessing modes, in the order they are checked, and the per-mode output
+# directory each one writes to (03_barcode_recovery/<mode>_mode in the Snakefile).
+PREPROCESSING_MODES = ('merge', 'concat', 'se')
+
+
+def detect_preprocessing_mode(paths):
+    """
+    Return the preprocessing mode ('merge', 'concat' or 'se') from the first
+    "<mode>_mode" directory found in the given paths, or None if there is none.
+
+    Only whole directory names count (e.g. ".../03_barcode_recovery/se_mode/..."),
+    so a directory such as "close_mode" or "my_merge_mode_tests" is not mistaken
+    for a mode directory.
+    """
+    for mode in PREPROCESSING_MODES:
+        mode_dir = f"{mode}_mode"
+        for path in paths:
+            if not path:
+                continue
+            parts = [part.lower() for part in os.path.normpath(str(path)).split(os.sep)]
+            if mode_dir in parts:
+                logger.debug(f"Preprocessing mode '{mode}' detected from path: {path}")
+                return mode
+    return None
+
 
 def extract_process_id(filename):
     """Extract the process ID from the filename (for backward compatibility)."""
@@ -471,33 +499,11 @@ def process_fasta_file(file_path):
     }
 
 def summarise_fasta(log_file, output_file, out_file_dir, cleaning_csv=None, ref_seqs_csv=None, pre_fasta=None, post_fasta=None, clean_null_headers=False):
-    """Summarise FASTA files based on log file with cleaning statistics from CSV and auto-detect merge/concat mode."""
+    """Summarise FASTA files based on log file with cleaning statistics from CSV and auto-detect merge/concat/se mode."""
 
-    # Auto-detect merge mode and concat mode from file paths
-    merge_mode = False
-    concat_mode = False
-    paths_to_check = [output_file, log_file, out_file_dir]
-    if cleaning_csv:
-        paths_to_check.append(cleaning_csv)
-    if ref_seqs_csv:
-        paths_to_check.append(ref_seqs_csv)
-    if pre_fasta:
-        paths_to_check.append(pre_fasta)
-    if post_fasta:
-        paths_to_check.append(post_fasta)
-
-    for path in paths_to_check:
-        if path and 'merge_mode' in str(path).lower():
-            merge_mode = True
-            logger.debug(f"Merge mode detected from path: {path}")
-            break
-
-    if not merge_mode:
-        for path in paths_to_check:
-            if path and 'concat_mode' in str(path).lower():
-                concat_mode = True
-                logger.debug(f"Concat mode detected from path: {path}")
-                break
+    # Auto-detect the preprocessing mode (merge, concat or se) from the file paths
+    paths_to_check = [output_file, log_file, out_file_dir, cleaning_csv, ref_seqs_csv, pre_fasta, post_fasta]
+    preprocessing_mode = detect_preprocessing_mode(paths_to_check)
 
     try:
         with open(log_file, 'r') as f:
@@ -536,12 +542,12 @@ def summarise_fasta(log_file, output_file, out_file_dir, cleaning_csv=None, ref_
     logger.info(f"Total FASTA headers available for matching: {len(fasta_headers_lookup)}")
 
     # Log mode status
-    if merge_mode:
-        logger.info("Merge mode auto-detected from file paths: will append '_merge' to mge_params column")
-    elif concat_mode:
-        logger.info("Concat mode auto-detected from file paths: will append '_concat' to mge_params column")
+    if preprocessing_mode:
+        logger.info(f"Preprocessing mode '{preprocessing_mode}' auto-detected from file paths: "
+                    f"will append '_{preprocessing_mode}' to mge_params column")
     else:
-        logger.info("Neither merge_mode nor concat_mode detected: no suffix modification")
+        logger.warning("No merge_mode, concat_mode or se_mode directory in the file paths: "
+                       "no suffix added to mge_params, so raw consensus rows may get fasta_header = null")
 
     # Log clean flag status
     if clean_null_headers:
@@ -610,16 +616,14 @@ def summarise_fasta(log_file, output_file, out_file_dir, cleaning_csv=None, ref_
                 result['ref_rank'] = ref_stats.get('matched_rank', 'null')
                 result['mge_params'] = params if params else 'null'
 
-                # Apply mode suffix if requested. Merge and concat are handled symmetrically:
-                # both must produce mge_params matching the suffix baked into the actual
-                # combined-consensus FASTA headers (via extract_id_and_params_from_header),
-                # or the (ID, mge_params) lookup below will never resolve for that mode.
-                if merge_mode:
-                    if params and not params.endswith('_merge'):
-                        result['mge_params'] = f"{params}_merge"
-                elif concat_mode:
-                    if params and not params.endswith('_concat'):
-                        result['mge_params'] = f"{params}_concat"
+                # Apply the mode suffix. All three modes are handled the same way: mge_params
+                # must match the suffix rename_headers.py bakes into the combined-consensus
+                # FASTA headers (read back via extract_id_and_params_from_header), or the
+                # (ID, mge_params) lookup below never resolves for that mode.
+                if preprocessing_mode:
+                    mode_suffix = f"_{preprocessing_mode}"
+                    if params and not params.endswith(mode_suffix):
+                        result['mge_params'] = f"{params}{mode_suffix}"
 
                 # NEW LOGIC: Look up FASTA header using (ID, mge_params) combination
                 lookup_key = (base_id, result['mge_params'])
@@ -695,10 +699,11 @@ def summarise_fasta(log_file, output_file, out_file_dir, cleaning_csv=None, ref_
             cleaning_result['mge_params'] = mge_params if mge_params else 'null'
 
             # Cleaning-derived sample names already carry their mode suffix (e.g.
-            # "..._fcleaner_merge" / "..._fcleaner_concat") straight from the cleaning
-            # CSV, via extract_cleaning_info(), so no additional merge/concat handling
-            # is applied here (unlike the FASTA-derived block above).
-            if merge_mode:
+            # "..._fcleaner_merge" / "..._fcleaner_concat" / "..._fcleaner_se") straight
+            # from the cleaning CSV, via extract_cleaning_info(), so no mode suffix is
+            # added here (unlike the FASTA-derived block above). The merge-only check
+            # below is a no-op for those names and is kept for older "_fcleaner" names.
+            if preprocessing_mode == 'merge':
                 if mge_params and not mge_params.endswith('_merge'):
                     cleaning_result['mge_params'] = f"{mge_params}_merge"
 

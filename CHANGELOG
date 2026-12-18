@@ -1,6 +1,18 @@
 # Changelog
 
 ## Unreleased
+- SE mode: raw MGE consensus rows in the barcode recovery stats and
+  `final_metrics.csv` now get their `fasta_header`, and so their structural
+  and taxonomic validation values. `compile_barcoding_stats.py` added the
+  mode suffix to raw-row `mge_params` for merge (`_merge`) and concat
+  (`_concat`) but not SE (`_se`), so raw SE rows never matched their
+  consensus header and got `fasta_header = null`. When the selected barcode
+  was a raw SE consensus, its `selected = YES` was lost and
+  `barcoding_outcome.tsv` reported the sample as PARTIAL (or FAIL) instead
+  of PASS. Cleaner (fcleaner) rows and merge/concat runs were not affected.
+  The mode is now read from the `merge_mode`/`concat_mode`/`se_mode`
+  directory name as a whole path component, not a substring, so a
+  directory such as `my_merge_mode_tests` is no longer mistaken for a mode.
 - New `docs/README_sra_read_names.md`, linked from the README's samples.csv
   section. Paired-end files downloaded from the SRA usually give R1 and R2
   the same read names, so in concat mode MitoGeneExtractor stops with "names

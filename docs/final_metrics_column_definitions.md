@@ -13,8 +13,8 @@ The file is built by **left-joining** three tables. The key is `fasta_header` wi
 
 ### What each row represents
 One row is one **consensus sequence candidate** for a single sample, where each sample has up to 24 consensus candidates. Every sample × MGE parameter combination (`r`, `s`) × preprocessing mode (`merge`/`concat` for PE, `se` for SE) gives **up to 24 rows**:
-- **12 'raw' MGE rows**: the consensus taken straight from MitoGeneExtractor. `mge_params` looks like (e.g.) `r_1.3_s_50_merge` or `r_1.3_s_50_concat`.
-- **12 fasta_cleaner rows**: the consensus rebuilt after the cleaning filters. `mge_params` looks like `r_1.3_s_50_fcleaner_merge` or `r_1.3_s_50_flceaner_concat`.
+- **12 'raw' MGE rows**: the consensus taken straight from MitoGeneExtractor. `mge_params` looks like (e.g.) `r_1.3_s_50_merge`, `r_1.3_s_50_concat` or, for SE runs, `r_1.3_s_50_se`.
+- **12 fasta_cleaner rows**: the consensus rebuilt after the cleaning filters. `mge_params` looks like `r_1.3_s_50_fcleaner_merge`, `r_1.3_s_50_fcleaner_concat` or `r_1.3_s_50_fcleaner_se`.
 
 Some columns mean different things depending on the row type. The notes in the tables below say where.
 
