@@ -560,6 +560,8 @@ Consolidates:
 - Structural validation metrics
 - Taxonomic validation results
 
+Each MGE parameter combination (`r`, `s`) and preprocessing mode gives two rows: a **raw** row for the consensus straight from MitoGeneExtractor, and a **fasta_cleaner** row for the consensus rebuilt after cleaning (with `fcleaner` in `Filename`, `mge_params` and `fasta_header`). The shared read count and coverage columns (`n_reads_aligned`, `cov_min`, `cov_max`, `cov_avg`, `cov_med`) describe the reads behind that row's consensus: all reads MGE aligned for raw rows, and only the reads kept after cleaning for fasta_cleaner rows. Some columns apply to one row type only and are `null` on the other. Every column is defined in [`docs/final_metrics_column_definitions.md`](https://github.com/bge-barcoding/BeeGees/blob/main/docs/final_metrics_column_definitions.md).
+
 ## Diagnostic plots ##
 A directory of diagnostic and results PNG plots is written alongside the MultiQC report:
 

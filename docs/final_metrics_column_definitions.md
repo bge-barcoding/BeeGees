@@ -30,17 +30,17 @@ Some columns mean different things depending on the row type. The notes in the t
 | # | Header | Definition | Type / values | Notes |
 |---|---|---|---|---|
 | 1 | `Filename` | Name of the barcode consensus candidate attempt (e.g. `BGSNL096-23_r_1.3_s_50_BGSNL096-23`). | text | |
-| 2 | `ID` | Sample ID: The user-defined sample ID, formed of verything before the first `_` in the filename. | text | Groups all candidates for one specimen. |
+| 2 | `ID` | Sample ID: The user-defined sample ID, formed of everything before the first `_` in the filename. | text | Groups all candidates for one specimen. |
 | 3 | `mge_params` | MGE parameters + mode tag: `r_{r}_s_{s}_{mode}` for raw rows, `r_{r}_s_{s}_fcleaner_{mode}` for cleaner rows. `r` = MGE relative score threshold, `s` = MGE exonerate score threshold. | text | |
-| 4 | `fasta_header` | Header of this consensus candidated (pre- or post-cleaning), with `>` prefix, e.g. `>BSNHM004-24_r_1.5_s_50_BSNHM004-24_merge`. This is the join key to the validation tables. | text / `null` | `null` if no consensus with that ID + params is in the FASTA (e.g. MGE produced no consensus). |
+| 4 | `fasta_header` | Header of this consensus candidate (pre- or post-cleaning), with `>` prefix, e.g. `>BSNHM004-24_r_1.5_s_50_BSNHM004-24_merge`. This is the join key to the validation tables. | text / `null` | `null` if no consensus with that ID + params is in the FASTA (e.g. MGE produced no consensus). |
 | 5 | `sample_taxid` | NCBI taxid gene_fetch used to find the reference protein. | integer / `null` | `null` when `run_gene_fetch: false` and reference sequences were manually supplied. |
 | 6 | `ref_accession` | Accession of the protein reference retrieved by gene_fetch and given to MGE (i.e. `protein_accession`). | text / `null` | `null` when `run_gene_fetch: false`, as above. |
 | 7 | `ref_rank` | Taxonomic rank at which gene_fetch found the reference (i.e. `matched_rank`), e.g. species, genus or family if it had to go up the lineage. | text / `null` | `null` when `run_gene_fetch: false`, as above. |
 | 8 | `n_reads_in` | Reads given to MGE for this sample post-QC ("Number of input sequences" in the MGE `.out` file). | integer / `null` | Raw rows only. |
-| 9 | `n_reads_aligned` | **Raw rows:** number of reads aligned to the reference by MGE. **FCleaner rows:** number of reads aligned to the reference by MGE, and which are also kept after all fasta_cleaner filtering steps (. | integer | Means different things by row 'type'. |
-| 10 | `n_reads_skipped` | Number of reads 'skipped'/omitted by MGE during the read alignment stage, such as due to frameshifts, low `r` value or multiple mapping locations. | integer / `null` | 'Raw' rows only, but applied to fcleaner rows. |
-| 11 | `ref_length` | Length (nucleotides; in bp) of retrieved (protein) reference sequence reads were aligned to. | integer / `null` | Raw rows only, but applied to fcleaner rows. |
-| 12 | `cov_min` | Minimum read depth (x) across alignment columns. | number | Raw rows: MGE alignment. Cleaner rows: cleaned alignment. |
+| 9 | `n_reads_aligned` | **Raw rows:** number of reads aligned to the reference by MGE. **FCleaner rows:** number of those reads still kept after all fasta_cleaner filtering steps. | integer | Means different things by row 'type'. For the same `r`/`s`, the drop from the raw to the fcleaner value reflects the reads removed by cleaning (see `cleaning_removed_*`). |
+| 10 | `n_reads_skipped` | Number of reads 'skipped'/omitted by MGE during the read alignment stage, such as due to frameshifts, low `r` value or multiple mapping locations. | integer / `null` | Raw rows only. `null` on fcleaner rows. |
+| 11 | `ref_length` | Length (nucleotides; in bp) of retrieved (protein) reference sequence reads were aligned to. | integer / `null` | Raw rows only. `null` on fcleaner rows. |
+| 12 | `cov_min` | Minimum read depth (x) across alignment columns. | number | Raw rows: MGE alignment. Cleaner rows: cleaned alignment. Both use the same calculation (reads without a gap at each column), so the two can be compared directly. |
 | 13 | `cov_max` | Maximum read depth (x) across alignment columns. | number | As above. |
 | 14 | `cov_avg` | Mean read depth (x) across alignment columns. | number | As above. |
 | 15 | `cov_med` | Median read depth (x) across alignment columns. | number | As above. |

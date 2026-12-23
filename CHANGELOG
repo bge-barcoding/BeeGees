@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- README "Final metrics CSV" now explains the two row types (raw MGE and
+  fasta_cleaner), what `n_reads_aligned` and `cov_*` describe for each, and
+  links to `docs/final_metrics_column_definitions.md`. In that doc,
+  `n_reads_skipped` and `ref_length` are now correctly described as `null`
+  on fasta_cleaner rows, and a few typos are fixed.
 - Structural validation now passes barcodes with `barcode_base_count` of
   300 or more (was more than 300). Rank 3 covers 300-399 bp, so a 300-base,
   rank-3 barcode used to fail. Original Ns, stop codons and the 30%
