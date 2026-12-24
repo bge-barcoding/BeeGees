@@ -3,7 +3,14 @@
 tv_blast2taxonomy.py
 
 Validates taxonomic assignments by comparing BLAST hits against expected taxonomy using hierarchical 
-taxonomic matching. Supports both BOLDistilled (COI) and generic semicolon-delimited taxonomy formats (e.g., for rbcL). 
+taxonomic matching. Supports three database taxonomy formats (see docs/README_custom_blast_dbs.md):
+  A. generic TSV: Feature ID + semicolon-delimited Taxon (e.g. for rbcL)
+  B. BOLDistilled-style TSV: bin + one column per rank (COI)
+  C. NCBI taxdump directory (rankedlineage.dmp, nodes.dmp, merged.dmp), for BLAST databases
+     built with taxids such as NCBI core_nt. Hits are mapped to lineages through the
+     staxid column written by tv_local_blast.py.
+Only the taxonomy of sequences that were actually hit is loaded, so memory use does not grow
+with the size of the database taxonomy.
 Designed for metabarcoding studies requiring taxonomic validation of DNA barcode sequences.
 
 PROCESS OVERVIEW
@@ -88,12 +95,13 @@ AUTHORS
 =======
 Dan Parsons @NHMUK
 License: MIT
-Version: 2.8
+Version: 2.9
 """
 
 import argparse
 import csv
 import logging
+import os
 import sys
 import re
 from pathlib import Path
@@ -226,6 +234,7 @@ def parse_blast_csv(blast_file: str, logger) -> Dict[str, List[Dict]]:
                         'evalue': safe_float(row.get(evalue_col, '')),
                         'description': row.get(description_col, ''),
                         'gaps': safe_int(row.get(gaps_col, '')),
+                        'staxid': (row.get(f'hit{i}_staxid') or '').strip(),
                         'hit_num': i
                     })
                     
@@ -244,12 +253,15 @@ def parse_blast_csv(blast_file: str, logger) -> Dict[str, List[Dict]]:
         logger.error(f"Error parsing BLAST file: {e}")
         sys.exit(1)
         
-def parse_returned_taxonomy_tsv(bold_file: str, logger) -> Dict[str, Dict]:
+def parse_returned_taxonomy_tsv(bold_file: str, logger, wanted_ids: Optional[set] = None) -> Dict[str, Dict]:
     """
     Parse taxonomy TSV file and return dictionary of ID -> taxonomy info.
     Auto-detects format:
     - BOLDistilled format: separate columns (bin, kingdom, phylum, etc.) (for COI)
     - Generic format: Feature ID and semicolon-delimited Taxon column (for rbcL)
+
+    If wanted_ids is given, only rows whose ID is in it are kept. The file is still read
+    line by line from start to finish, but memory holds only the rows that are needed.
     """
     taxonomy_data = {}
     
@@ -270,6 +282,8 @@ def parse_returned_taxonomy_tsv(bold_file: str, logger) -> Dict[str, Dict]:
                 logger.info("Detected BOLDistilled format (separate taxonomy columns)")
                 for row in reader:
                     bin_id = row['bin']
+                    if wanted_ids is not None and bin_id not in wanted_ids:
+                        continue
                     taxonomy_data[bin_id] = {
                         'kingdom': row.get('kingdom', ''),
                         'phylum': row.get('phylum', ''),
@@ -297,6 +311,8 @@ def parse_returned_taxonomy_tsv(bold_file: str, logger) -> Dict[str, Dict]:
                 
                 for row in reader:
                     feature_id = row[feature_id_col]
+                    if wanted_ids is not None and feature_id not in wanted_ids:
+                        continue
                     taxon_string = row[taxon_col]
                     
                     # Parse semicolon-delimited taxonomy
@@ -341,7 +357,13 @@ def parse_returned_taxonomy_tsv(bold_file: str, logger) -> Dict[str, Dict]:
                 logger.error(f"Found columns: {', '.join(reader.fieldnames)}")
                 sys.exit(1)
                 
-        logger.info(f"Parsed taxonomy data for {len(taxonomy_data)} entries from {bold_file}")
+        if wanted_ids is not None:
+            logger.info(f"Kept taxonomy for {len(taxonomy_data)} of {len(wanted_ids)} hit IDs from {bold_file}")
+            missing = len(wanted_ids) - len(taxonomy_data)
+            if missing:
+                logger.warning(f"{missing} hit ID(s) are not in the taxonomy file")
+        else:
+            logger.info(f"Parsed taxonomy data for {len(taxonomy_data)} entries from {bold_file}")
         return taxonomy_data
         
     except FileNotFoundError:
@@ -350,6 +372,170 @@ def parse_returned_taxonomy_tsv(bold_file: str, logger) -> Dict[str, Dict]:
     except Exception as e:
         logger.error(f"Error parsing taxonomy file: {e}")
         sys.exit(1)
+
+# ---------------------------------------------------------------------------
+# Format C: NCBI taxdump directory
+# ---------------------------------------------------------------------------
+# Ranks stored for every database hit, ordered most general to most specific.
+LINEAGE_RANKS = ['kingdom', 'phylum', 'class', 'order', 'family', 'subfamily',
+                 'tribe', 'genus', 'species', 'subspecies']
+
+# Files a format C taxonomy directory must contain (all are in NCBI's new_taxdump).
+NCBI_TAXDUMP_FILES = ('rankedlineage.dmp', 'nodes.dmp', 'merged.dmp')
+
+# rankedlineage.dmp columns after tax_id and tax_name, in file order. The tenth column
+# is the domain (called superkingdom before 2025); BeeGees does not use it.
+RANKEDLINEAGE_COLUMNS = ['species', 'genus', 'family', 'order', 'class', 'phylum', 'kingdom']
+
+
+def read_dmp_fields(line: str) -> List[str]:
+    """Split one NCBI .dmp line ('f1\t|\tf2\t|\t...\t|') into its fields."""
+    line = line.rstrip('\n')
+    if line.endswith('\t|'):
+        line = line[:-2]
+    return line.split('\t|\t')
+
+
+def parse_taxid(staxid: str) -> Optional[int]:
+    """
+    Parse a BLAST staxid value into a taxid.
+
+    Returns None for 0, N/A, empty or anything non-numeric: BLAST reports 0 for
+    subjects in a database built without taxids.
+    """
+    staxid = staxid.strip()
+    if staxid.isdigit() and int(staxid) > 0:
+        return int(staxid)
+    return None
+
+
+def check_ncbi_taxdump_dir(taxdump_dir: str) -> List[str]:
+    """Return the required taxdump files missing from taxdump_dir (empty if none)."""
+    return [name for name in NCBI_TAXDUMP_FILES
+            if not os.path.isfile(os.path.join(taxdump_dir, name))]
+
+
+def load_ncbi_lineages(taxdump_dir: str, taxids: set, logger) -> Tuple[Dict[int, Dict[str, str]], Dict[int, int]]:
+    """
+    Look up the lineages of the given taxids in an NCBI taxdump directory.
+
+    Each file is read once, line by line, keeping only the taxids that are needed.
+    merged.dmp maps taxids that NCBI has since merged into another taxid; nodes.dmp
+    gives each taxid's own rank. rankedlineage.dmp lists a taxid's ancestors at the
+    standard ranks but not the taxid itself (a species taxid has an empty species
+    column and its name in tax_name), so the taxid's own name is added at its rank.
+
+    Returns:
+        (lineages, merged_map): lineages maps each requested taxid that was found
+        (keyed by the requested, pre-merge taxid) to its lineage; merged_map holds the
+        requested taxids that were replaced via merged.dmp.
+    """
+    merged_map: Dict[int, int] = {}
+    with open(os.path.join(taxdump_dir, 'merged.dmp'), 'r') as fh:
+        for line in fh:
+            old_taxid = line.split('\t', 1)[0]
+            if old_taxid.isdigit() and int(old_taxid) in taxids:
+                fields = read_dmp_fields(line)
+                merged_map[int(old_taxid)] = int(fields[1])
+
+    current = {taxid: merged_map.get(taxid, taxid) for taxid in taxids}
+    wanted = set(current.values())
+
+    node_ranks: Dict[int, str] = {}
+    with open(os.path.join(taxdump_dir, 'nodes.dmp'), 'r') as fh:
+        for line in fh:
+            taxid = line.split('\t', 1)[0]
+            if taxid.isdigit() and int(taxid) in wanted:
+                node_ranks[int(taxid)] = read_dmp_fields(line)[2].strip()
+
+    lineage_by_taxid: Dict[int, Dict[str, str]] = {}
+    with open(os.path.join(taxdump_dir, 'rankedlineage.dmp'), 'r') as fh:
+        for line in fh:
+            taxid = line.split('\t', 1)[0]
+            if not (taxid.isdigit() and int(taxid) in wanted):
+                continue
+            fields = read_dmp_fields(line)
+            if len(fields) < 2 + len(RANKEDLINEAGE_COLUMNS):
+                logger.warning(f"Skipping malformed rankedlineage.dmp line for taxid {taxid}")
+                continue
+            lineage = {rank: '' for rank in LINEAGE_RANKS}
+            for rank, value in zip(RANKEDLINEAGE_COLUMNS, fields[2:2 + len(RANKEDLINEAGE_COLUMNS)]):
+                lineage[rank] = value.strip()
+            own_rank = node_ranks.get(int(taxid), '')
+            if own_rank in lineage:
+                lineage[own_rank] = fields[1].strip()
+            lineage_by_taxid[int(taxid)] = lineage
+
+    lineages = {taxid: lineage_by_taxid[cur] for taxid, cur in current.items() if cur in lineage_by_taxid}
+    return lineages, merged_map
+
+
+def build_ncbi_taxonomy(taxdump_dir: str, blast_data: Dict[str, List[Dict]], logger) -> Dict[str, Dict]:
+    """
+    Build the hit ID -> lineage mapping for format C from each hit's staxid.
+
+    A hit whose taxid is unknown (0, or not in the taxdump) gets no entry and is
+    treated like an ID missing from a TSV taxonomy.
+    """
+    missing_files = check_ncbi_taxdump_dir(taxdump_dir)
+    if missing_files:
+        logger.error(f"NCBI taxdump directory {taxdump_dir} is missing: {', '.join(missing_files)}")
+        logger.error("Format C needs rankedlineage.dmp, nodes.dmp and merged.dmp from NCBI's new_taxdump.tar.gz")
+        sys.exit(1)
+
+    all_hits = [hit for hits in blast_data.values() for hit in hits]
+    if all_hits and not any(hit.get('staxid') for hit in all_hits):
+        logger.error("The BLAST results have no staxid values, which format C needs.")
+        logger.error("Re-run the local_blast step with this version of BeeGees so that taxids are written.")
+        sys.exit(1)
+
+    hit_taxid: Dict[str, Optional[int]] = {}
+    for hit in all_hits:
+        feature_id = extract_hit_id(hit['hit_id'])
+        if feature_id and feature_id not in hit_taxid:
+            hit_taxid[feature_id] = parse_taxid(hit.get('staxid', ''))
+
+    no_taxid = sorted(fid for fid, taxid in hit_taxid.items() if taxid is None)
+    if no_taxid:
+        logger.warning(f"{len(no_taxid)} hit(s) have no usable taxid (staxid 0 or empty), "
+                       f"e.g. {', '.join(no_taxid[:5])}. Was the BLAST database built with taxids?")
+
+    requested = {taxid for taxid in hit_taxid.values() if taxid is not None}
+    logger.info(f"Format C: looking up {len(requested)} taxid(s) for {len(hit_taxid)} hit ID(s) in {taxdump_dir}")
+    lineages, merged_map = load_ncbi_lineages(taxdump_dir, requested, logger)
+
+    if merged_map:
+        logger.info(f"{len(merged_map)} taxid(s) were merged into newer taxids (merged.dmp)")
+    not_found = sorted(requested - set(lineages))
+    if not_found:
+        logger.warning(f"{len(not_found)} taxid(s) are not in the taxdump (deleted, or newer than the taxdump), "
+                       f"e.g. {', '.join(map(str, not_found[:5]))}")
+
+    taxonomy_data = {feature_id: dict(lineages[taxid])
+                     for feature_id, taxid in hit_taxid.items() if taxid in lineages}
+    logger.info(f"Format C: lineages assigned to {len(taxonomy_data)} of {len(hit_taxid)} hit ID(s)")
+    return taxonomy_data
+
+
+def load_taxonomy(taxonomy_path: str, blast_data: Dict[str, List[Dict]], logger) -> Dict[str, Dict]:
+    """
+    Load the database taxonomy for the sequences that were hit.
+
+    A directory is treated as an NCBI taxdump (format C). A file is a TSV in format A
+    or B, of which only the rows for hit IDs are kept.
+    """
+    if os.path.isdir(taxonomy_path):
+        logger.info("Detected NCBI taxdump directory (format C)")
+        return build_ncbi_taxonomy(taxonomy_path, blast_data, logger)
+
+    wanted_ids = set()
+    for hits in blast_data.values():
+        for hit in hits:
+            feature_id = extract_hit_id(hit['hit_id'])
+            if feature_id:
+                wanted_ids.add(feature_id)
+    return parse_returned_taxonomy_tsv(taxonomy_path, logger, wanted_ids=wanted_ids)
+
 
 def parse_input_taxonomy_csv(taxonomy_data: str, logger) -> Dict[str, Dict]:
     """Parse taxonomy CSV file and return dictionary of Process ID -> taxonomy info."""
@@ -417,12 +603,14 @@ def build_taxonomy_lineage(exp_taxonomy: Dict[str, str]) -> str:
 def extract_hit_id(hit_id: str) -> Optional[str]:
     """
     Extract Feature ID from hit ID.
-    Handles both BOLDistilled format (piped: "something|BOLD:AAA0001") 
-    and GenBank format (direct accession: "AB000317.1").
+    Handles piped IDs (BOLDistilled "something|BOLD:AAA0001", or BLAST's
+    "gb|AB000317.1|" for databases built with -parse_seqids) and plain IDs
+    ("AB000317.1"). For piped IDs the last non-empty element is used, so a
+    trailing pipe does not give an empty ID.
     """
-    # For BOLDistilled format: extract after the last pipe
     if '|' in hit_id:
-        return hit_id.split('|')[-1]
+        parts = [part for part in hit_id.split('|') if part]
+        return parts[-1] if parts else None
     # For GenBank/generic format: use the ID directly
     return hit_id
 
@@ -802,7 +990,8 @@ def main():
     parser.add_argument('--input-blast-csv', required=True, 
                        help='Input BLAST results CSV file')
     parser.add_argument('--input-taxonomy-file', required=True,
-                       help='Input taxonomy TSV file (BOLDistilled format or generic Feature ID/Taxon format)')
+                       help='Database taxonomy: a TSV file (format A, generic Feature ID/Taxon; '
+                            'format B, BOLDistilled) or an NCBI taxdump directory (format C)')
     parser.add_argument('--input-exp-taxonomy', required=True,
                        help='Input expected taxonomy CSV file')
     parser.add_argument('--input-fasta', required=True,
@@ -828,7 +1017,7 @@ def main():
     # Set up logging
     logger = setup_logging(args.log)
     
-    logger.info("Starting BLAST taxonomy validation using BOLD database")
+    logger.info("Starting BLAST taxonomy validation")
     logger.info(f"Validation rank: {args.taxval_rank}")
     logger.info(f"Minimum percent identity: {args.min_pident}%")
     logger.info(f"Minimum alignment length: {args.min_length}bp")
@@ -847,7 +1036,7 @@ def main():
     # Parse input files
     sequences = parse_fasta(args.input_fasta, logger)
     blast_data = parse_blast_csv(args.input_blast_csv, logger)
-    taxonomy_data = parse_returned_taxonomy_tsv(args.input_taxonomy_file, logger)
+    taxonomy_data = load_taxonomy(args.input_taxonomy_file, blast_data, logger)
     exp_taxonomy = parse_input_taxonomy_csv(args.input_exp_taxonomy, logger)
     
     results = []

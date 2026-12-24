@@ -148,7 +148,8 @@ def validate_taxonomic_validation_config(config):
         sys.stderr.write(f"WARNING: Taxonomic validation (BLASTn) database not found: {database_path}\n")
         sys.exit(1)
 
-    # Validate taxonomy file
+    # Validate database taxonomy: a TSV file (formats A and B) or an NCBI taxdump
+    # directory (format C), which must hold the files tv_blast2taxonomy.py reads.
     db_taxonomy = taxonomic_validation_params.get("db_taxonomy", "")
     if not db_taxonomy:
         sys.stderr.write("WARNING: 'taxonomic_validation.db_taxonomy' path is required\n")
@@ -156,6 +157,15 @@ def validate_taxonomic_validation_config(config):
     if not os.path.exists(db_taxonomy):
         sys.stderr.write(f"WARNING: Taxonomy file not found: {db_taxonomy}\n")
         sys.exit(1)
+    if os.path.isdir(db_taxonomy):
+        missing_dmp = [name for name in ("rankedlineage.dmp", "nodes.dmp", "merged.dmp")
+                       if not os.path.isfile(os.path.join(db_taxonomy, name))]
+        if missing_dmp:
+            sys.stderr.write(f"WARNING: 'taxonomic_validation.db_taxonomy' is a directory, so it is used as an "
+                             f"NCBI taxdump (format C), but it is missing: {', '.join(missing_dmp)}\n"
+                             f"  Use the contents of NCBI's new_taxdump.tar.gz, or point db_taxonomy at a "
+                             f"format A or B TSV file.\n")
+            sys.exit(1)
 
     # Validate expected taxonomy file
     expected_taxonomy = taxonomic_validation_params.get("expected_taxonomy", "")
@@ -3323,7 +3333,7 @@ rule local_blast:
         # BLAST cannot run on an empty query — write a header-only TSV and skip.
         if [ ! -s "{input.barcode_fasta}" ]; then
             echo "No passing barcodes from structural validation — skipping BLAST, writing empty output" >> {log}
-            printf 'qseqid\tsseqid\tpident\tlength\tmismatch\tgapopen\tqstart\tqend\tsstart\tsend\tevalue\tbitscore\tstitle\n' > {output.csv}
+            printf 'qseqid\tsseqid\tpident\tlength\tmismatch\tgapopen\tqstart\tqend\tsstart\tsend\tevalue\tbitscore\tstitle\tstaxid\n' > {output.csv}
         else
             python {params.script} \\
                 --input {input.barcode_fasta} \\
@@ -3593,12 +3603,17 @@ rule barcoding_outcome:
 
 # ===== REPORTING RULES =====
 # Download NCBI taxdump if needed
+# new_taxdump.tar.gz is used rather than taxdump.tar.gz: it holds the same nodes.dmp
+# and names.dmp (used for the MultiQC plots) plus rankedlineage.dmp and merged.dmp,
+# so the directory can also be used as a format C db_taxonomy for taxonomic validation.
 rule download_taxdump:
     output:
         nodes = os.path.join(taxdump_dir, "nodes.dmp"),
-        names = os.path.join(taxdump_dir, "names.dmp")
+        names = os.path.join(taxdump_dir, "names.dmp"),
+        rankedlineage = os.path.join(taxdump_dir, "rankedlineage.dmp"),
+        merged = os.path.join(taxdump_dir, "merged.dmp")
     params:
-        url        = "https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/taxdump.tar.gz",
+        url        = "https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/new_taxdump/new_taxdump.tar.gz",
         taxdump_dir = taxdump_dir
     log:
         os.path.join(taxdump_dir, "download_taxdump.log")
@@ -3610,41 +3625,40 @@ rule download_taxdump:
     
         mkdir -p {params.taxdump_dir}
     
-        # Check if nodes.dmp and names.dmp already exist - skip download if so
-        if [ -f "{output.nodes}" ] && [ -f "{output.names}" ]; then
-            echo "nodes.dmp and names.dmp already exist - skipping download" > {log}
+        # Skip the download if all required files already exist
+        if [ -f "{output.nodes}" ] && [ -f "{output.names}" ] && \
+           [ -f "{output.rankedlineage}" ] && [ -f "{output.merged}" ]; then
+            echo "nodes.dmp, names.dmp, rankedlineage.dmp and merged.dmp already exist - skipping download" > {log}
             exit 0
         fi
     
-        echo "Downloading taxdump.tar.gz: $(date)" > {log}
+        echo "Downloading new_taxdump.tar.gz: $(date)" > {log}
         echo "URL: {params.url}" >> {log}
     
         wget -q --show-progress \\
-            -O {params.taxdump_dir}/taxdump.tar.gz \\
+            -O {params.taxdump_dir}/new_taxdump.tar.gz \\
             {params.url} \\
             >> {log} 2>&1
     
         echo "Download complete: $(date)" >> {log}
         echo "Decompressing..." >> {log}
     
-        tar -xzf {params.taxdump_dir}/taxdump.tar.gz \\
+        tar -xzf {params.taxdump_dir}/new_taxdump.tar.gz \\
             -C {params.taxdump_dir} \\
             >> {log} 2>&1
     
         echo "Decompression complete: $(date)" >> {log}
     
         # Verify required files exist
-        if [ ! -f "{output.nodes}" ]; then
-            echo "ERROR: nodes.dmp not found after extraction" >> {log}
-            exit 1
-        fi
-        if [ ! -f "{output.names}" ]; then
-            echo "ERROR: names.dmp not found after extraction" >> {log}
-            exit 1
-        fi
+        for f in {output.nodes} {output.names} {output.rankedlineage} {output.merged}; do
+            if [ ! -f "$f" ]; then
+                echo "ERROR: $(basename "$f") not found after extraction" >> {log}
+                exit 1
+            fi
+        done
     
         # Remove the tarball to save space
-        rm {params.taxdump_dir}/taxdump.tar.gz
+        rm {params.taxdump_dir}/new_taxdump.tar.gz
         echo "Cleaned up tarball: $(date)" >> {log}
         echo "Taxdump download and extraction complete." >> {log}
         """

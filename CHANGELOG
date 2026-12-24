@@ -1,6 +1,28 @@
 # Changelog
 
 ## Unreleased
+- Taxonomic validation can now use an NCBI BLAST database (e.g. `core_nt`)
+  with the NCBI taxonomy (format C). Point `db_taxonomy` at a directory
+  holding NCBI's `new_taxdump` files (`rankedlineage.dmp`, `nodes.dmp` and
+  `merged.dmp` are required) instead of a TSV. `tv_local_blast.py` now asks
+  BLAST for each hit's taxid (`staxid`, new last column in the per-sequence
+  TSVs, and `hitN_staxid` in `01_local_blast_output.csv`), and
+  `tv_blast2taxonomy.py` looks up the lineage of those taxids, following
+  merged taxids. Formats A and B are unchanged, but only the rows for hit
+  sequences are now kept in memory. The config check stops early if a
+  taxdump directory is missing a required file. Existing runs need
+  `--forcerun local_blast` before using format C; `tv_local_blast.py` also
+  re-BLASTs per-sequence TSVs written without the `staxid` column rather
+  than reusing them. `download_taxdump` now fetches `new_taxdump.tar.gz`
+  (a superset of `taxdump.tar.gz`) so the MultiQC taxdump directory can
+  also serve as a format C `db_taxonomy`; the `config.yaml` comment that
+  said it was for blast2taxonomy is corrected. `docs/README_custom_blast_dbs.md`
+  documents format C and now uses the real config key names (`blast_db`,
+  `db_taxonomy`).
+- `tv_blast2taxonomy.py`: hit IDs with a trailing pipe, as BLAST reports
+  them for databases built with `-parse_seqids` (e.g. `gb|MN000001.1|`),
+  now resolve to the accession (`MN000001.1`). Previously they became an
+  empty ID, so those hits never got a taxonomy and could not match.
 - README "Final metrics CSV" now explains the two row types (raw MGE and
   fasta_cleaner), what `n_reads_aligned` and `cov_*` describe for each, and
   links to `docs/final_metrics_column_definitions.md`. In that doc,

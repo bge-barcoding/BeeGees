@@ -79,8 +79,12 @@ structural_validation:
 
 ## Taxonomic validation
 taxonomic_validation:
-    blast_db: "/path/to/BOLDistilled/"           # Path to BLASTn database directory or FASTA file
+    blast_db: "/path/to/BOLDistilled/"           # Path to BLASTn database directory, database name (e.g. /path/to/core_nt) or FASTA file
     db_taxonomy: "/PATH/TO/BOLDistilled/BOLDistilled_taxonomy/source/BOLDistilled_COI_[version]_TAXONOMY.tsv"
+                                                 # Taxonomy of the BLAST database. A TSV file (format A: Feature ID/Taxon, format B: BOLDistilled),
+                                                 # or an NCBI taxdump directory (format C) for databases built with taxids, e.g. NCBI core_nt.
+                                                 # Format C needs rankedlineage.dmp, nodes.dmp and merged.dmp (from new_taxdump.tar.gz).
+                                                 # See docs/README_custom_blast_dbs.md
     taxval_rank: "family"                        # Coarsest rank a BLASTn hit may match at to count as validated (order, family, genus, species) (default & recommended: family).
                                                  # A hit matching only above this rank is NOT a match: at "family", a hit sharing only the expected order is rejected.
                                                  # Relaxed per sample to the coarsest rank present in that sample's expected_taxonomy if this rank has no value there.
@@ -92,9 +96,12 @@ taxonomic_validation:
 
 
 ## NCBI taxonomy dump directory
+# Used for the MultiQC plots (official NCBI phylum and order names). BeeGees
+# downloads NCBI's new_taxdump.tar.gz here if the files are not present.
 # Defaults to resources/ncbi_taxdump/ inside your BeeGees (working) directory.
 # Override this when running BeeGees as a pip-installed package or when a
-# pre-downloaded dump should be reused across runs.
+# pre-downloaded dump should be reused across runs. Once downloaded, the same
+# directory can be used as a format C taxonomic_validation.db_taxonomy.
 # taxdump_dir: "/path/to/writable/ncbi_taxdump"
 
 
@@ -180,7 +187,7 @@ rules:
     partition: PLACEHOLDER
   blast2taxonomy:                                # tv_blast2taxonomy.py: hierarchical taxonomic matching and best-barcode selection
     mem_mb: 4096
-  download_taxdump:                              # Download and extract the NCBI taxdump for blast2taxonomy
+  download_taxdump:                              # Download and extract the NCBI taxdump (new_taxdump) used by multiqc_plots
     mem_mb: 2048
   multiqc_plots:                                 # multiqc_plots.R: per-sample summary plots from pipeline metrics
     mem_mb: 4096                                 # R data frames spanning all samples; grows with sample count

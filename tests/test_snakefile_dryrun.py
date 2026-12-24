@@ -228,3 +228,37 @@ class TestSnakefileDryrun:
             f"STDERR:\n{result.stderr}"
         )
         assert "fastp_se" in result.stdout + result.stderr, "SE preprocessing rule not scheduled"
+
+
+class TestFormatCTaxonomyDir:
+    """db_taxonomy may be an NCBI taxdump directory (format C)."""
+
+    def _dryrun(self, tmp_path, config_file):
+        return subprocess.run(
+            [sys.executable, "-m", "snakemake", "--snakefile", str(SNAKEFILE),
+             "--configfile", str(config_file), "--dryrun", "--quiet"],
+            capture_output=True, text=True, cwd=str(tmp_path),
+        )
+
+    def _use_taxdump_dir(self, tmp_path, config_file, files):
+        taxdump = tmp_path / "taxdump"
+        taxdump.mkdir()
+        for name in files:
+            (taxdump / name).write_bytes(b"")
+        config_file.write_text(config_file.read_text().replace(
+            str(tmp_path / "db_taxonomy.tsv"), str(taxdump)))
+
+    def test_complete_taxdump_dir_accepted(self, minimal_run):
+        tmp_path, config_file = minimal_run
+        self._use_taxdump_dir(tmp_path, config_file,
+                              ["rankedlineage.dmp", "nodes.dmp", "merged.dmp"])
+        result = self._dryrun(tmp_path, config_file)
+        assert result.returncode == 0, result.stderr
+
+    def test_incomplete_taxdump_dir_rejected(self, minimal_run):
+        tmp_path, config_file = minimal_run
+        self._use_taxdump_dir(tmp_path, config_file, ["nodes.dmp"])
+        result = self._dryrun(tmp_path, config_file)
+        assert result.returncode != 0
+        assert "rankedlineage.dmp" in result.stdout + result.stderr
+        assert "merged.dmp" in result.stdout + result.stderr

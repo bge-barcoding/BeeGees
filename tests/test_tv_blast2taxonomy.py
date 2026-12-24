@@ -53,6 +53,14 @@ class TestExtractHitId:
     def test_no_pipe_passthrough(self):
         assert tv_blast2tax.extract_hit_id("MYID123") == "MYID123"
 
+    def test_trailing_pipe_ignored(self):
+        """BLAST reports gb|MN000001.1| for databases built with -parse_seqids."""
+        assert tv_blast2tax.extract_hit_id("gb|MN000001.1|") == "MN000001.1"
+        assert tv_blast2tax.extract_hit_id("gi|12345|gb|MH021436.1|") == "MH021436.1"
+
+    def test_only_pipes_gives_none(self):
+        assert tv_blast2tax.extract_hit_id("||") is None
+
 
 class TestFindProcessId:
     def _tax(self):
@@ -529,3 +537,208 @@ class TestMatchingHitColumnsEndToEnd:
         for col in self.HIT_COLUMNS:
             assert row[col] == "null", f"{col} = {row[col]!r}"
         assert row["obs_taxonomy"] == ""
+
+
+# ---------------------------------------------------------------------------
+# Database taxonomy loading: formats A/B (only hit IDs kept) and C (NCBI taxdump)
+# ---------------------------------------------------------------------------
+def _dmp_line(*fields):
+    """One NCBI .dmp line: fields joined by '\\t|\\t' and ending '\\t|\\n'."""
+    return "\t|\t".join(fields) + "\t|\n"
+
+
+def write_taxdump(directory, merged=True):
+    """A tiny NCBI new_taxdump: one mayfly genus with three species, one subspecies,
+    a second family, and a retired taxid merged into a current one."""
+    directory.mkdir(parents=True, exist_ok=True)
+    # tax_id, tax_name, species, genus, family, order, class, phylum, kingdom, domain
+    upper = ["Ephemeroptera", "Insecta", "Arthropoda", "Metazoa", "Eukaryota"]
+    ranked = [
+        ("100", "Baetidae", "", "", "") + tuple(upper),
+        ("1000", "Baetis", "", "", "Baetidae") + tuple(upper),
+        ("1001", "Baetis rhodani", "", "Baetis", "Baetidae") + tuple(upper),
+        ("1002", "Baetis rhodani rhodani", "Baetis rhodani", "Baetis", "Baetidae") + tuple(upper),
+        ("1003", "Baetis vernus", "", "Baetis", "Baetidae") + tuple(upper),
+        ("2001", "Ecdyonurus venosus", "", "Ecdyonurus", "Heptageniidae") + tuple(upper),
+    ]
+    (directory / "rankedlineage.dmp").write_text("".join(_dmp_line(*row) for row in ranked))
+    ranks = {"100": "family", "1000": "genus", "1001": "species", "1002": "subspecies",
+             "1003": "species", "2001": "species"}
+    # nodes.dmp has more columns than are read; include a few to match the real layout
+    (directory / "nodes.dmp").write_text("".join(
+        _dmp_line(taxid, "1", rank, "", "1", "1", "1", "1", "5", "1", "0", "0", "")
+        for taxid, rank in ranks.items()))
+    if merged:
+        (directory / "merged.dmp").write_text(_dmp_line("999", "1001"))
+    return directory
+
+
+def _hit(hit_id, staxid=""):
+    return {"hit_id": hit_id, "staxid": staxid}
+
+
+class TestDmpParsing:
+    def test_read_dmp_fields(self):
+        assert tv_blast2tax.read_dmp_fields("1\t|\troot\t|\t\t|\n") == ["1", "root", ""]
+
+    def test_parse_taxid(self):
+        assert tv_blast2tax.parse_taxid("9606") == 9606
+        assert tv_blast2tax.parse_taxid(" 9606 ") == 9606
+        assert tv_blast2tax.parse_taxid("0") is None
+        assert tv_blast2tax.parse_taxid("") is None
+        assert tv_blast2tax.parse_taxid("N/A") is None
+
+
+class TestLoadNcbiLineages:
+    def test_species_taxid_gets_its_own_name_as_species(self, tmp_path):
+        d = write_taxdump(tmp_path / "taxdump")
+        lineages, _ = tv_blast2tax.load_ncbi_lineages(str(d), {1001}, _logger)
+        assert lineages[1001]["species"] == "Baetis rhodani"
+        assert lineages[1001]["genus"] == "Baetis"
+        assert lineages[1001]["family"] == "Baetidae"
+        assert lineages[1001]["order"] == "Ephemeroptera"
+        assert lineages[1001]["kingdom"] == "Metazoa"
+
+    def test_subspecies_taxid(self, tmp_path):
+        d = write_taxdump(tmp_path / "taxdump")
+        lineages, _ = tv_blast2tax.load_ncbi_lineages(str(d), {1002}, _logger)
+        assert lineages[1002]["species"] == "Baetis rhodani"
+        assert lineages[1002]["subspecies"] == "Baetis rhodani rhodani"
+
+    def test_genus_taxid_has_no_species(self, tmp_path):
+        d = write_taxdump(tmp_path / "taxdump")
+        lineages, _ = tv_blast2tax.load_ncbi_lineages(str(d), {1000}, _logger)
+        assert lineages[1000]["genus"] == "Baetis"
+        assert lineages[1000]["species"] == ""
+
+    def test_merged_taxid_uses_new_lineage(self, tmp_path):
+        d = write_taxdump(tmp_path / "taxdump")
+        lineages, merged = tv_blast2tax.load_ncbi_lineages(str(d), {999}, _logger)
+        assert merged == {999: 1001}
+        assert lineages[999]["species"] == "Baetis rhodani"
+
+    def test_unknown_taxid_absent(self, tmp_path):
+        d = write_taxdump(tmp_path / "taxdump")
+        lineages, _ = tv_blast2tax.load_ncbi_lineages(str(d), {5555, 1001}, _logger)
+        assert set(lineages) == {1001}
+
+
+class TestBuildNcbiTaxonomy:
+    def test_hits_mapped_by_taxid(self, tmp_path):
+        d = write_taxdump(tmp_path / "taxdump")
+        blast_data = {"S1": [_hit("gb|MN000001.1|", "1001"), _hit("MN000002.1", "999"),
+                             _hit("MN000003.1", "1000"), _hit("MN000004.1", "2001")],
+                      "S2": [_hit("MN000005.1", "0"), _hit("MN000006.1", "5555")]}
+        tax = tv_blast2tax.build_ncbi_taxonomy(str(d), blast_data, _logger)
+        assert tax["MN000001.1"]["species"] == "Baetis rhodani"
+        assert tax["MN000002.1"]["species"] == "Baetis rhodani"   # merged taxid
+        assert tax["MN000003.1"]["genus"] == "Baetis"             # genus-rank taxid
+        assert tax["MN000003.1"]["species"] == ""
+        assert tax["MN000004.1"]["family"] == "Heptageniidae"
+        assert "MN000005.1" not in tax                            # no taxid
+        assert "MN000006.1" not in tax                            # taxid not in taxdump
+
+    def test_missing_required_file_exits(self, tmp_path):
+        d = write_taxdump(tmp_path / "taxdump", merged=False)
+        with pytest.raises(SystemExit):
+            tv_blast2tax.build_ncbi_taxonomy(str(d), {"S1": [_hit("MN1", "1001")]}, _logger)
+
+    def test_blast_results_without_staxid_exit(self, tmp_path):
+        """A BLAST CSV from before staxid was added cannot be used with format C."""
+        d = write_taxdump(tmp_path / "taxdump")
+        with pytest.raises(SystemExit):
+            tv_blast2tax.build_ncbi_taxonomy(str(d), {"S1": [_hit("MN1", "")]}, _logger)
+
+
+class TestTsvKeepsOnlyHitIds:
+    def test_format_b(self, tmp_path):
+        tsv = tmp_path / "tax.tsv"
+        tsv.write_text(
+            "bin\tkingdom\tphylum\tclass\torder\tfamily\tsubfamily\ttribe\tgenus\tspecies\tsubspecies\n"
+            "BOLD:AAA0001\tAnimalia\tChordata\tMammalia\tPrimates\tHominidae\t\t\tHomo\tHomo sapiens\t\n"
+            "BOLD:AAA0003\tAnimalia\tArthropoda\tInsecta\tEphemeroptera\tBaetidae\t\t\tBaetis\tBaetis rhodani\t\n")
+        blast_data = {"S1": [_hit("BOLD:AAA0003"), _hit("BOLD:ZZZ9999")]}
+        tax = tv_blast2tax.load_taxonomy(str(tsv), blast_data, _logger)
+        assert list(tax) == ["BOLD:AAA0003"]
+        assert tax["BOLD:AAA0003"]["species"] == "Baetis rhodani"
+
+    def test_format_a(self, tmp_path):
+        tsv = tmp_path / "tax.tsv"
+        tsv.write_text(
+            "Feature ID\tTaxon\n"
+            "MN1\tk__Plantae;p__Tracheophyta;c__Magnoliopsida;o__Fagales;f__Fagaceae;g__Quercus;s__Quercus robur\n"
+            "MN2\tk__Plantae;p__Tracheophyta;c__Magnoliopsida;o__Fagales;f__Betulaceae;g__Betula;s__Betula pendula\n")
+        blast_data = {"S1": [_hit("MN2")]}
+        tax = tv_blast2tax.load_taxonomy(str(tsv), blast_data, _logger)
+        assert list(tax) == ["MN2"]
+        assert tax["MN2"]["genus"] == "Betula"
+
+    def test_unfiltered_parse_still_loads_everything(self, tmp_path):
+        tsv = tmp_path / "tax.tsv"
+        tsv.write_text("Feature ID\tTaxon\nMN1\tk__Plantae;g__Quercus\nMN2\tk__Plantae;g__Betula\n")
+        assert set(tv_blast2tax.parse_returned_taxonomy_tsv(str(tsv), _logger)) == {"MN1", "MN2"}
+
+
+class TestFormatCEndToEnd:
+    """Runs the script with an NCBI taxdump directory as the database taxonomy."""
+
+    @pytest.fixture()
+    def run_script(self, tmp_path):
+        import csv
+        import subprocess
+        import sys
+
+        taxdump = write_taxdump(tmp_path / "taxdump")
+        (tmp_path / "exp.csv").write_text(
+            "Process ID,phylum,class,order,family,genus,species\n"
+            "PROC1,Arthropoda,Insecta,Ephemeroptera,Baetidae,Baetis,Baetis rhodani\n"
+            "PROC2,Arthropoda,Insecta,Ephemeroptera,Baetidae,Baetis,Baetis rhodani\n"
+            "PROC3,Arthropoda,Insecta,Ephemeroptera,Baetidae,Baetis,Baetis rhodani\n"
+        )
+        cols = ["seq_id"]
+        for i in (1, 2):
+            cols += [f"hit{i}", f"hit{i}_pident", f"hit{i}_length", f"hit{i}_mismatch",
+                     f"hit{i}_gaps", f"hit{i}_evalue", f"hit{i}_staxid"]
+        (tmp_path / "blast.csv").write_text(
+            ",".join(cols) + "\n"
+            # PROC1: species-level match through a merged taxid
+            "PROC1_r_1_s_50,MN000002.1,99.5,650,3,0,0.0,999,,,,,,,\n"
+            # PROC2: best hit is another family; second hit is a genus-rank Baetis taxid -> genus
+            "PROC2_r_1_s_50,MN000004.1,99.0,650,6,0,0.0,2001,MN000003.1,98.0,650,13,0,0.0,1000\n"
+            # PROC3: only hit is another family -> no match at family floor
+            "PROC3_r_1_s_50,MN000004.1,99.0,650,6,0,0.0,2001,,,,,,,\n"
+        )
+        (tmp_path / "seqs.fasta").write_text(
+            ">PROC1_r_1_s_50\nACGT\n>PROC2_r_1_s_50\nACGT\n>PROC3_r_1_s_50\nACGT\n")
+
+        result = subprocess.run(
+            [sys.executable, str(_script),
+             "--input-blast-csv", str(tmp_path / "blast.csv"),
+             "--input-taxonomy-file", str(taxdump),
+             "--input-exp-taxonomy", str(tmp_path / "exp.csv"),
+             "--input-fasta", str(tmp_path / "seqs.fasta"),
+             "--output-csv", str(tmp_path / "out.csv"),
+             "--output-fasta", str(tmp_path / "out.fasta"),
+             "--taxval-rank", "family", "--min-pident", "80", "--min-length", "100"],
+            capture_output=True, text=True,
+        )
+        assert result.returncode == 0, result.stderr
+        with open(tmp_path / "out.csv") as fh:
+            return {row["seq_id"]: row for row in csv.DictReader(fh)}
+
+    def test_species_match_via_merged_taxid(self, run_script):
+        row = run_script["PROC1_r_1_s_50"]
+        assert row["match_taxonomy"] == "YES"
+        assert row["matched_rank"] == "species"
+        assert row["top_matching_hit"] == "MN000002.1"
+
+    def test_genus_rank_taxid_matches_at_genus(self, run_script):
+        row = run_script["PROC2_r_1_s_50"]
+        assert row["match_taxonomy"] == "YES"
+        assert row["matched_rank"] == "genus"
+        assert row["top_matching_hit"] == "MN000003.1"
+
+    def test_wrong_family_does_not_match(self, run_script):
+        row = run_script["PROC3_r_1_s_50"]
+        assert row["match_taxonomy"] == "NO"
+        assert row["obs_taxonomy"].startswith("MN000004.1: Ecdyonurus venosus (species)")

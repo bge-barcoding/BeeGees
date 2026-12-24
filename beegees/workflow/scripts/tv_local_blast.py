@@ -40,7 +40,7 @@ Input Processing:
 
 Output Format:
 - Tab-separated values (TSV) format with standard BLAST fields and headers, ordered by pident (highest first)
-- Default output format: qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore stitle
+- Default output format: qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore stitle staxid
 - One output file per input sequence (sequences with no hits get a header-only file)
 - Files named using sanitized sequence headers
 - Optional summary CSV file with top hits per query in a flattened format (includes sequences with no hits)
@@ -107,8 +107,12 @@ CHUNK_SIZE = 50
 
 # The outfmt 6 column specification, and the matching header line written at the
 # top of every per-sequence TSV. Kept together so the two cannot drift apart.
+# staxid (the subject's taxid) is last so the column positions of the earlier
+# fields are unchanged. It is what tv_blast2taxonomy.py uses to look up lineages
+# for an NCBI-taxdump taxonomy (format C); databases built without taxids report
+# 0, which the other formats ignore.
 BLAST_OUTFMT_COLS = ("qseqid sseqid pident length mismatch gapopen qstart qend "
-                     "sstart send evalue bitscore stitle")
+                     "sstart send evalue bitscore stitle staxid")
 BLAST_TSV_HEADER = "\t".join(BLAST_OUTFMT_COLS.split()) + "\n"
 
 
@@ -424,15 +428,28 @@ class BLASTRunner:
                 out_name = f"{prefix}_{stem}.tsv" if prefix else f"{stem}.tsv"
                 out_path = output_dir / out_name
                 if out_path.exists():
-                    resumed += 1
-                    logger.debug(f"○ Skipping {stem} - output file already exists")
-                    continue
+                    if BLASTRunner.tsv_has_current_header(out_path):
+                        resumed += 1
+                        logger.debug(f"○ Skipping {stem} - output file already exists")
+                        continue
+                    # Written with a different column set (e.g. before staxid was
+                    # added): BLAST it again rather than reuse incomplete columns.
+                    logger.info(f"Re-running {stem}: existing output has outdated columns")
 
                 pending.append(QueryRec(stem=stem, full_header=full_header,
                                         qseqid=qseqid, out_path=out_path))
 
         return ScanResult(records=records, pending=pending, headers=headers,
                           qseqid_to_stem=qseqid_to_stem, resumed=resumed, skipped=skipped)
+
+    @staticmethod
+    def tsv_has_current_header(tsv_path: Path) -> bool:
+        """True if a per-sequence TSV starts with the current BLAST_TSV_HEADER."""
+        try:
+            with open(tsv_path, 'r') as fh:
+                return fh.readline() == BLAST_TSV_HEADER
+        except OSError:
+            return False
 
     # ------------------------------------------------------------------
     # Step 2 - write the chunk FASTAs
@@ -891,10 +908,11 @@ class BLASTRunner:
             if match:
                 max_hits = int(match.group(1))
 
-        # Create column headers - now includes hitN_gaps, limited to 100 hits
+        # Create column headers - includes hitN_gaps and hitN_staxid, limited to 100 hits
         headers = ['seq_id', 'original_header']
         for i in range(1, max_csv_hits + 1):
-            headers.extend([f'hit{i}', f'hit{i}_pident', f'hit{i}_length', f'hit{i}_mismatch', f'hit{i}_gaps', f'hit{i}_evalue'])
+            headers.extend([f'hit{i}', f'hit{i}_pident', f'hit{i}_length', f'hit{i}_mismatch',
+                            f'hit{i}_gaps', f'hit{i}_evalue', f'hit{i}_staxid'])
 
         # Dictionary to store results for each sequence
         sequence_results = {}
@@ -947,6 +965,8 @@ class BLASTRunner:
                     mismatch = parts[4]
                     gapopen = parts[5]  # Extract gapopen
                     evalue = parts[10]
+                    # staxid is absent from TSVs written before it was added
+                    staxid = parts[13].strip() if len(parts) > 13 else ''
 
                     # If this is a new query sequence, process the previous one
                     if current_qseqid is not None and qseqid != current_qseqid:
@@ -959,7 +979,7 @@ class BLASTRunner:
                         current_hits = []
 
                     current_qseqid = qseqid
-                    current_hits.append([sseqid, pident, length, mismatch, gapopen, evalue])
+                    current_hits.append([sseqid, pident, length, mismatch, gapopen, evalue, staxid])
 
                 # Process the last query sequence
                 if current_qseqid is not None:
@@ -982,12 +1002,12 @@ class BLASTRunner:
         for seq_id, result in sequence_results.items():
             row_data = [seq_id, result['original_header']]
 
-            # Add hit data (up to max_csv_hits) - includes gapopen
+            # Add hit data (up to max_csv_hits) - includes gapopen and staxid
             for i in range(max_csv_hits):
                 if i < len(result['hits']):
                     row_data.extend(result['hits'][i])
                 else:
-                    row_data.extend(['', '', '', '', '', ''])  # Empty values for missing hits (6 fields)
+                    row_data.extend([''] * 7)  # Empty values for missing hits (7 fields)
 
             csv_data.append(row_data)
 

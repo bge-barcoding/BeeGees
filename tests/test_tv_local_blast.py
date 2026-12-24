@@ -37,11 +37,11 @@ def write_fasta(path, headers, seq="ACGT" * 10, wrap=None):
     return path
 
 
-def hit_row(qseqid, sseqid, pident, evalue="1e-50"):
-    """One outfmt-6 row with all 13 columns."""
+def hit_row(qseqid, sseqid, pident, evalue="1e-50", staxid="9606"):
+    """One outfmt-6 row with all 14 columns (staxid last)."""
     return "\t".join([
         qseqid, sseqid, str(pident), "658", "0", "0",
-        "1", "658", "1", "658", evalue, "1200", f"{sseqid} description",
+        "1", "658", "1", "658", evalue, "1200", f"{sseqid} description", staxid,
     ])
 
 
@@ -551,6 +551,22 @@ class TestChunkedRun:
         # Four sequences reached blastn, in one chunk; SEQ2 was never sent.
         assert [len(ids) for ids in fake.queried] == [4]
 
+    def test_resume_reblasts_output_with_outdated_columns(self, blast_runner, tmp_path,
+                                                         monkeypatch):
+        """A TSV written before staxid was added is BLASTed again, not reused."""
+        fasta = write_fasta(tmp_path / "in.fasta", [f"SEQ{i}" for i in range(1, 4)])
+        old_header = "\t".join(BLAST_TSV_HEADER.split()[:-1]) + "\n"
+        old = blast_runner.output_dir / "SEQ2.tsv"
+        old.write_text(old_header)
+        fake = FakeBlast()
+        monkeypatch.setattr(tv_local_blast.subprocess, "run", fake)
+
+        processed, skipped, failed = blast_runner.process_fasta_chunked(
+            fasta, blast_runner.output_dir)
+
+        assert (processed, skipped, failed) == (3, 0, 0)
+        assert old.read_text().startswith(BLAST_TSV_HEADER)
+
     def test_failed_chunk_retries_individually(self, blast_runner, tmp_path, monkeypatch):
         fasta = write_fasta(tmp_path / "in.fasta", [f"SEQ{i}" for i in range(1, 6)])
         # SEQ3 is the third record, so it gets synthetic id q3.
@@ -654,6 +670,32 @@ class TestSummaryCsv:
         assert rows[0]["original_header"] == ">SEQ1 some description"
         assert rows[0]["hit1"] == "ref_q1_0"
         assert rows[0]["hit1_pident"] == "99.0"
+
+    def test_staxid_recorded(self, blast_runner, tmp_path, monkeypatch):
+        fasta = write_fasta(tmp_path / "in.fasta", ["SEQ1"])
+        blast_runner.output_csv = "summary.csv"
+        monkeypatch.setattr(tv_local_blast.subprocess, "run", FakeBlast())
+
+        blast_runner.process_input(fasta)
+
+        rows = self._read_csv(blast_runner.output_dir / "summary.csv")
+        assert rows[0]["hit1_staxid"] == "9606"
+        assert "hit100_staxid" in rows[0]
+
+    def test_tsv_without_staxid_column_still_read(self, blast_runner, tmp_path):
+        """TSVs written before staxid was added give an empty hitN_staxid."""
+        blast_runner.output_csv = "summary.csv"
+        blast_runner.processed_sequences = {"SEQ1": ">SEQ1"}
+        blast_runner.qseqid_to_stem = {"SEQ1": "SEQ1"}
+        old_row = "\t".join(hit_row("SEQ1", "ref1", 99.0).split("\t")[:13])
+        (blast_runner.output_dir / "SEQ1.tsv").write_text(
+            "\t".join(BLAST_TSV_HEADER.split()[:13]) + "\n" + old_row + "\n")
+
+        blast_runner._generate_summary_csv()
+
+        rows = self._read_csv(blast_runner.output_dir / "summary.csv")
+        assert rows[0]["hit1"] == "ref1"
+        assert rows[0]["hit1_staxid"] == ""
 
     def test_no_hit_sequence_still_gets_a_row(self, blast_runner, tmp_path, monkeypatch):
         fasta = write_fasta(tmp_path / "in.fasta", ["SEQ1", "SEQ2"])
