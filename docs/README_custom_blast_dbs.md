@@ -122,11 +122,11 @@ tar -xzf new_taxdump.tar.gz && rm new_taxdump.tar.gz
 ```bash
 blastdbcmd -db /path/to/ncbi/core_nt -entry all -outfmt "%a %T" | head
 ```
-Each accession should be followed by a non-zero taxid (e.g. `XM_054476548.2 9600`). A taxid of `0` means the database was built without taxids, so format C cannot be used with it.
+Each accession should be followed by a non-zero taxid (e.g. `XM_054476548.2 9600`). A taxid of `0` means the database was built without taxids, so format C cannot be used with it. (BLAST itself reports such hits with a taxid of `N/A`; if every hit is `N/A`, the `blast2taxonomy` step stops with an error saying so.)
 
 **Notes:**
 - Each hit has one taxid (`staxid`). If the database merges identical sequences from several taxa into one record, BLAST reports one of those taxids and the hit is validated against that taxon only.
-- Hits whose taxid is `0`, or is not in the taxdump (e.g. deleted, or newer than the taxdump), get no taxonomy and cannot match. They are counted in the `blast2taxonomy` log.
+- Hits whose taxid is `N/A`, or is not in the taxdump (e.g. deleted, or newer than the taxdump), get no taxonomy and cannot match. They are counted in the `blast2taxonomy` log.
 - Only species, genus, family and order are used for matching and reported in `obs_taxonomy`, so differences at higher ranks between NCBI and BOLD (e.g. NCBI's kingdom `Metazoa` vs BOLD's `Animalia`) do not matter.
 - NCBI names can differ from the names in your expected taxonomy (e.g. a different family placement or a synonym). Validation at family level is less affected by this than at species level.
 - NCBI taxonomy has no `subfamily` or `tribe` columns, so these are only filled when a hit's taxid is itself a subfamily or tribe.

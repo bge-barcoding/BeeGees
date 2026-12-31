@@ -400,8 +400,8 @@ def parse_taxid(staxid: str) -> Optional[int]:
     """
     Parse a BLAST staxid value into a taxid.
 
-    Returns None for 0, N/A, empty or anything non-numeric: BLAST reports 0 for
-    subjects in a database built without taxids.
+    Returns None for N/A, 0, empty or anything non-numeric: BLAST reports N/A for
+    subjects in a database built without taxids, and 0 is never a real taxid.
     """
     staxid = staxid.strip()
     if staxid.isdigit() and int(staxid) > 0:
@@ -474,8 +474,9 @@ def build_ncbi_taxonomy(taxdump_dir: str, blast_data: Dict[str, List[Dict]], log
     """
     Build the hit ID -> lineage mapping for format C from each hit's staxid.
 
-    A hit whose taxid is unknown (0, or not in the taxdump) gets no entry and is
-    treated like an ID missing from a TSV taxonomy.
+    A hit whose taxid is unknown (N/A, or not in the taxdump) gets no entry and is
+    treated like an ID missing from a TSV taxonomy. If no hit has a usable taxid at
+    all, nothing could ever match, so the run stops with an error instead.
     """
     missing_files = check_ncbi_taxdump_dir(taxdump_dir)
     if missing_files:
@@ -484,9 +485,17 @@ def build_ncbi_taxonomy(taxdump_dir: str, blast_data: Dict[str, List[Dict]], log
         sys.exit(1)
 
     all_hits = [hit for hits in blast_data.values() for hit in hits]
-    if all_hits and not any(hit.get('staxid') for hit in all_hits):
-        logger.error("The BLAST results have no staxid values, which format C needs.")
-        logger.error("Re-run the local_blast step with this version of BeeGees so that taxids are written.")
+    if all_hits and not any(parse_taxid(hit.get('staxid', '')) for hit in all_hits):
+        if not any(hit.get('staxid') for hit in all_hits):
+            # No staxid column, or it is empty: BLAST CSV from before format C
+            logger.error("The BLAST results have no staxid values, which format C needs.")
+            logger.error("Re-run the local_blast step with this version of BeeGees so that taxids are written.")
+        else:
+            # staxid present but N/A (or 0) for every hit
+            logger.error("None of the BLAST hits has a taxid (staxid is N/A for every hit), "
+                         "so the BLAST database was built without taxids.")
+            logger.error("Format C needs a database with taxids (e.g. NCBI core_nt, or makeblastdb "
+                         "-taxid_map). Use format A or B for this database instead.")
         sys.exit(1)
 
     hit_taxid: Dict[str, Optional[int]] = {}
@@ -497,7 +506,7 @@ def build_ncbi_taxonomy(taxdump_dir: str, blast_data: Dict[str, List[Dict]], log
 
     no_taxid = sorted(fid for fid, taxid in hit_taxid.items() if taxid is None)
     if no_taxid:
-        logger.warning(f"{len(no_taxid)} hit(s) have no usable taxid (staxid 0 or empty), "
+        logger.warning(f"{len(no_taxid)} hit(s) have no usable taxid (staxid N/A or empty), "
                        f"e.g. {', '.join(no_taxid[:5])}. Was the BLAST database built with taxids?")
 
     requested = {taxid for taxid in hit_taxid.values() if taxid is not None}

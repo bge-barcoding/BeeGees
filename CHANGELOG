@@ -10,7 +10,9 @@
   `tv_blast2taxonomy.py` looks up the lineage of those taxids, following
   merged taxids. Formats A and B are unchanged, but only the rows for hit
   sequences are now kept in memory. The config check stops early if a
-  taxdump directory is missing a required file. Existing runs need
+  taxdump directory is missing a required file, and `blast2taxonomy`
+  stops with an error if no hit has a taxid (BLAST reports `N/A` for
+  databases built without taxids). Existing runs need
   `--forcerun local_blast` before using format C; `tv_local_blast.py` also
   re-BLASTs per-sequence TSVs written without the `staxid` column rather
   than reusing them. `download_taxdump` now fetches `new_taxdump.tar.gz`

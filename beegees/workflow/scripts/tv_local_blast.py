@@ -110,7 +110,7 @@ CHUNK_SIZE = 50
 # staxid (the subject's taxid) is last so the column positions of the earlier
 # fields are unchanged. It is what tv_blast2taxonomy.py uses to look up lineages
 # for an NCBI-taxdump taxonomy (format C); databases built without taxids report
-# 0, which the other formats ignore.
+# N/A, which the other formats ignore.
 BLAST_OUTFMT_COLS = ("qseqid sseqid pident length mismatch gapopen qstart qend "
                      "sstart send evalue bitscore stitle staxid")
 BLAST_TSV_HEADER = "\t".join(BLAST_OUTFMT_COLS.split()) + "\n"

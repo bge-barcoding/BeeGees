@@ -628,14 +628,14 @@ class TestBuildNcbiTaxonomy:
         d = write_taxdump(tmp_path / "taxdump")
         blast_data = {"S1": [_hit("gb|MN000001.1|", "1001"), _hit("MN000002.1", "999"),
                              _hit("MN000003.1", "1000"), _hit("MN000004.1", "2001")],
-                      "S2": [_hit("MN000005.1", "0"), _hit("MN000006.1", "5555")]}
+                      "S2": [_hit("MN000005.1", "N/A"), _hit("MN000006.1", "5555")]}
         tax = tv_blast2tax.build_ncbi_taxonomy(str(d), blast_data, _logger)
         assert tax["MN000001.1"]["species"] == "Baetis rhodani"
         assert tax["MN000002.1"]["species"] == "Baetis rhodani"   # merged taxid
         assert tax["MN000003.1"]["genus"] == "Baetis"             # genus-rank taxid
         assert tax["MN000003.1"]["species"] == ""
         assert tax["MN000004.1"]["family"] == "Heptageniidae"
-        assert "MN000005.1" not in tax                            # no taxid
+        assert "MN000005.1" not in tax                            # no taxid (N/A)
         assert "MN000006.1" not in tax                            # taxid not in taxdump
 
     def test_missing_required_file_exits(self, tmp_path):
@@ -643,11 +643,26 @@ class TestBuildNcbiTaxonomy:
         with pytest.raises(SystemExit):
             tv_blast2tax.build_ncbi_taxonomy(str(d), {"S1": [_hit("MN1", "1001")]}, _logger)
 
-    def test_blast_results_without_staxid_exit(self, tmp_path):
+    def test_blast_results_without_staxid_exit(self, tmp_path, caplog):
         """A BLAST CSV from before staxid was added cannot be used with format C."""
         d = write_taxdump(tmp_path / "taxdump")
         with pytest.raises(SystemExit):
             tv_blast2tax.build_ncbi_taxonomy(str(d), {"S1": [_hit("MN1", "")]}, _logger)
+        assert "no staxid values" in caplog.text
+
+    def test_database_without_taxids_exits(self, tmp_path, caplog):
+        """BLAST reports staxid N/A for every hit when the database has no taxids."""
+        d = write_taxdump(tmp_path / "taxdump")
+        blast_data = {"S1": [_hit("MN1", "N/A"), _hit("MN2", "N/A")], "S2": [_hit("MN3", "N/A")]}
+        with pytest.raises(SystemExit):
+            tv_blast2tax.build_ncbi_taxonomy(str(d), blast_data, _logger)
+        assert "built without taxids" in caplog.text
+
+    def test_some_hits_without_taxid_do_not_exit(self, tmp_path):
+        d = write_taxdump(tmp_path / "taxdump")
+        blast_data = {"S1": [_hit("MN1", "N/A"), _hit("MN2", "1001")]}
+        tax = tv_blast2tax.build_ncbi_taxonomy(str(d), blast_data, _logger)
+        assert list(tax) == ["MN2"]
 
 
 class TestTsvKeepsOnlyHitIds:
