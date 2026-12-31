@@ -79,7 +79,9 @@ structural_validation:
 
 ## Taxonomic validation
 taxonomic_validation:
-    blast_db: "/path/to/BOLDistilled/"           # Path to BLASTn database directory, database name (e.g. /path/to/core_nt) or FASTA file
+    blast_db: "/path/to/BOLDistilled/"           # BLASTn database: a directory holding one database, a database name (path prefix,
+                                                 # e.g. /path/to/ncbi/core_nt for core_nt.00.nhr, core_nt.nal, ...), or a FASTA file.
+                                                 # Use the database name when the directory holds several databases.
     db_taxonomy: "/PATH/TO/BOLDistilled/BOLDistilled_taxonomy/source/BOLDistilled_COI_[version]_TAXONOMY.tsv"
                                                  # Taxonomy of the BLAST database. A TSV file (format A: Feature ID/Taxon, format B: BOLDistilled),
                                                  # or an NCBI taxdump directory (format C) for databases built with taxids, e.g. NCBI core_nt.

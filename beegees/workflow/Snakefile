@@ -134,6 +134,16 @@ def validate_structural_validation_config(config):
         sys.stderr.write("WARNING: 'structural_validation.target' is required (e.g. 'cox1' or 'rbcl')\n")
         sys.exit(1)
 
+def blast_db_exists(database_path):
+    """
+    True if blast_db is an existing file or directory, or the name of a BLAST database:
+    a path prefix such as /path/to/ncbi/core_nt, whose files are core_nt.nal,
+    core_nt.nhr or core_nt.00.nhr (multi-volume) and so on.
+    """
+    if os.path.exists(database_path):
+        return True
+    return any(os.path.exists(database_path + ext) for ext in (".nal", ".nhr", ".00.nhr"))
+
 def validate_taxonomic_validation_config(config):
     """Validate taxonomic validation configuration"""
     taxonomic_validation_params = config.get("taxonomic_validation", {})
@@ -144,8 +154,11 @@ def validate_taxonomic_validation_config(config):
         sys.stderr.write("WARNING: 'taxonomic_validation.blast_db' path is required\n")
         sys.exit(1)
 
-    if not os.path.exists(database_path):
-        sys.stderr.write(f"WARNING: Taxonomic validation (BLASTn) database not found: {database_path}\n")
+    if not blast_db_exists(database_path):
+        sys.stderr.write(f"WARNING: Taxonomic validation (BLASTn) database not found: {database_path}\n"
+                         f"  'blast_db' must be a BLAST database name (e.g. /path/to/core_nt, for files "
+                         f"core_nt.nal, core_nt.00.nhr, ...), a directory holding one BLAST database, "
+                         f"or a FASTA file.\n")
         sys.exit(1)
 
     # Validate database taxonomy: a TSV file (formats A and B) or an NCBI taxdump
@@ -3315,10 +3328,12 @@ rule local_blast:
         # Create output directory
         mkdir -p {params.out_dir}
 
-        # Check if database exists
-        if [ ! -e "{params.database}" ]; then
+        # Check if database exists: a file or directory, or a BLAST database name
+        # (prefix of e.g. core_nt.nal / core_nt.00.nhr)
+        if [ ! -e "{params.database}" ] && [ ! -e "{params.database}.nal" ] && \
+           [ ! -e "{params.database}.nhr" ] && [ ! -e "{params.database}.00.nhr" ]; then
             echo "ERROR: Database not found: {params.database}" >> {log}
-            echo "Please ensure the database path exists and contains BLAST database files or a FASTA file." >> {log}
+            echo "Please give a BLAST database name (e.g. /path/to/core_nt), a directory holding one BLAST database, or a FASTA file." >> {log}
             exit 1
         fi
 

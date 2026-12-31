@@ -714,3 +714,37 @@ class TestSummaryCsv:
         blast_runner.qseqid_to_stem = {}
         assert blast_runner._resolve_seq_id("SEQ1", {"SEQ1": {}}) == "SEQ1"
         assert blast_runner._resolve_seq_id("SEQ9", {"SEQ1": {}}) is None
+
+
+# ---------------------------------------------------------------------------
+# Database discovery in a directory
+# ---------------------------------------------------------------------------
+class TestFindAvailableDatabases:
+    def _touch(self, directory, names):
+        directory.mkdir(parents=True, exist_ok=True)
+        for name in names:
+            (directory / name).write_bytes(b"")
+
+    def test_multi_volume_database_is_one_database(self, blast_runner, tmp_path):
+        d = tmp_path / "ncbi"
+        self._touch(d, ["core_nt.nal"] + [f"core_nt.{i:02d}.{ext}" for i in range(12)
+                                          for ext in ("nhr", "nin", "nsq")])
+        assert blast_runner._find_available_databases_in_dir(d) == ["core_nt"]
+
+    def test_multi_volume_without_alias_file(self, blast_runner, tmp_path):
+        d = tmp_path / "ncbi"
+        self._touch(d, ["core_nt.00.nhr", "core_nt.01.nhr"])
+        assert blast_runner._find_available_databases_in_dir(d) == ["core_nt"]
+
+    def test_several_databases_listed_separately(self, blast_runner, tmp_path):
+        d = tmp_path / "ncbi"
+        self._touch(d, ["core_nt.nal", "core_nt.00.nhr", "core_nt.01.nhr",
+                        "BOLDistilled.fasta.nhr", "other.nhr"])
+        assert blast_runner._find_available_databases_in_dir(d) == \
+            ["BOLDistilled.fasta", "core_nt", "other"]
+
+    def test_database_name_prefix_resolved(self, blast_runner, tmp_path):
+        d = tmp_path / "ncbi"
+        self._touch(d, ["core_nt.nal", "core_nt.00.nhr", "other.nhr"])
+        blast_runner.db_input = d / "core_nt"
+        assert blast_runner._find_database() == (d / "core_nt", "core_nt")

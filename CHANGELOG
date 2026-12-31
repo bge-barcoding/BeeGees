@@ -1,6 +1,17 @@
 # Changelog
 
 ## Unreleased
+- `taxonomic_validation.blast_db` can now be a BLAST database name (the
+  path prefix of its files, e.g. `/path/to/ncbi/core_nt` for
+  `core_nt.nal`, `core_nt.00.nhr`, ...). The config check at startup and
+  the `local_blast` rule only accepted an existing file or directory, so a
+  database name stopped the run with "database not found", even though
+  `tv_local_blast.py` handled it. When `blast_db` is a directory,
+  `tv_local_blast.py` no longer counts the volumes of a multi-volume
+  database (`core_nt.00`, `core_nt.01`, ...) as separate databases, which
+  made it stop with "Multiple BLAST databases found".
+  The README config reference now uses the real key names (`blast_db`,
+  `db_taxonomy`).
 - Taxonomic validation can now use an NCBI BLAST database (e.g. `core_nt`)
   with the NCBI taxonomy (format C). Point `db_taxonomy` at a directory
   holding NCBI's `new_taxdump` files (`rankedlineage.dmp`, `nodes.dmp` and

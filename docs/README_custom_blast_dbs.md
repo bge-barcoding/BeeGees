@@ -95,7 +95,7 @@ For BLAST databases that store a taxid for each sequence, such as NCBI's pre-bui
 **Config, e.g.:**
 ```yaml
 taxonomic_validation:
-    blast_db: "/path/to/ncbi/core_nt"            # database name prefix, or the directory containing it
+    blast_db: "/path/to/ncbi/core_nt"            # database name: the path prefix of core_nt.00.nhr, core_nt.nal, ...
     db_taxonomy: "/path/to/ncbi_new_taxdump/"    # directory: format C
 ```
 
@@ -137,7 +137,8 @@ Each accession should be followed by a non-zero taxid (e.g. `XM_054476548.2 9600
 
 ## Creating a BLAST Database
 The `taxonomic_validation.blast_db` config parameter can point to:
-- An existing BLAST database directory, or the database name (e.g. `/path/to/ncbi/core_nt` for a multi-volume database `core_nt.00` ... `core_nt.89`)
+- An existing BLAST database by name: the path prefix of its files, e.g. `/path/to/ncbi/core_nt` for a multi-volume database (`core_nt.nal`, `core_nt.00.nhr` ... `core_nt.89.nhr`). Use this when the directory holds more than one database.
+- A directory holding a single BLAST database (single- or multi-volume), which is detected automatically
 - A FASTA file (the pipeline will create the database automatically; it will have no taxids, so use format A or B with it)
 
 ### From a Multi-FASTA File

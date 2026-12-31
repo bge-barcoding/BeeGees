@@ -262,3 +262,37 @@ class TestFormatCTaxonomyDir:
         assert result.returncode != 0
         assert "rankedlineage.dmp" in result.stdout + result.stderr
         assert "merged.dmp" in result.stdout + result.stderr
+
+
+class TestBlastDbName:
+    """blast_db may be a BLAST database name (path prefix), not an existing path."""
+
+    def _dryrun(self, tmp_path, config_file):
+        return subprocess.run(
+            [sys.executable, "-m", "snakemake", "--snakefile", str(SNAKEFILE),
+             "--configfile", str(config_file), "--dryrun", "--quiet"],
+            capture_output=True, text=True, cwd=str(tmp_path),
+        )
+
+    def _use_db_name(self, tmp_path, config_file, files):
+        ncbi = tmp_path / "ncbi"
+        ncbi.mkdir()
+        for name in files:
+            (ncbi / name).write_bytes(b"")
+        old = config_file.read_text()
+        new = old.replace(f'blast_db: "{tmp_path / "blast_db"}"', f'blast_db: "{ncbi / "core_nt"}"')
+        assert new != old, "blast_db line not found in the test config"
+        config_file.write_text(new)
+
+    def test_multi_volume_database_name_accepted(self, minimal_run):
+        tmp_path, config_file = minimal_run
+        self._use_db_name(tmp_path, config_file, ["core_nt.nal", "core_nt.00.nhr", "other.nhr"])
+        result = self._dryrun(tmp_path, config_file)
+        assert result.returncode == 0, result.stderr
+
+    def test_missing_database_name_rejected(self, minimal_run):
+        tmp_path, config_file = minimal_run
+        self._use_db_name(tmp_path, config_file, ["other.nhr"])
+        result = self._dryrun(tmp_path, config_file)
+        assert result.returncode != 0
+        assert "database not found" in result.stdout + result.stderr

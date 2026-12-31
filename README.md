@@ -300,8 +300,11 @@ verbose: Enable verbose logging (default: false)
 
 **Taxonomic validation**
 ```
-database: Path to a BLASTn database directory, or to a FASTA file to build one from (using makeblastdb)
-database_taxonomy: TSV of taxonomic mappings corresponding to records in the BLASTn database
+blast_db: BLASTn database: its name (path prefix, e.g. /path/to/ncbi/core_nt for core_nt.00.nhr,
+          core_nt.nal, ...), a directory holding one database, or a FASTA file to build one from
+          (using makeblastdb)
+db_taxonomy: Taxonomy of the BLASTn database: a TSV of taxonomic mappings (formats A and B), or an
+             NCBI taxdump directory (format C) (see docs/README_custom_blast_dbs.md)
 taxval_rank: Coarsest rank a BLASTn hit may match at to count as validated; matches above it are
              rejected (default and recommended: family). Relaxed per sample to the coarsest rank
              present in that sample's expected_taxonomy if this rank has no value there

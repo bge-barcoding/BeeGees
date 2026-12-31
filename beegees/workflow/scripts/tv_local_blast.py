@@ -318,11 +318,17 @@ class BLASTRunner:
         for db_file in db_files:
             name = db_file.name
             # Remove common BLAST database extensions
-            name = re.sub(r'\.(nhr|nal)$', '', name)
             name = re.sub(r'\.00\.nhr$', '', name)
+            name = re.sub(r'\.(nhr|nal)$', '', name)
             db_names.add(name)
 
-        return sorted(list(db_names))
+        # A multi-volume database (core_nt.00, core_nt.01, ... with core_nt.nal) is
+        # one database: drop the volume names when their database name is present.
+        volume = re.compile(r'^(.+)\.\d{2,3}$')
+        db_names = {name for name in db_names
+                    if not (volume.match(name) and volume.match(name).group(1) in db_names)}
+
+        return sorted(db_names)
 
     def _is_valid_database(self, db_path: Path) -> bool:
         """Check if a database path points to a valid BLAST database."""
